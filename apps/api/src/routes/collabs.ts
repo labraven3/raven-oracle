@@ -5,6 +5,7 @@ import { requireActiveAccount, requireAdminAuth, requireUserAuth } from "../midd
 import { CollabError, provisionWorkspace, listWorkspaces, readWorkspace, initializePools, changeMember, propose, decide } from "../services/collabs/workspace.service.js";
 import { env } from "../config/env.js";
 import { verifyCommunity, revokeCommunity, directory, partnerInbox, acceptProposal } from "../services/collabs/community.service.js";
+import { listProtectedCampaigns, protectedCampaign, registerProtectedInterest } from "../services/collabs/protected-campaign.service.js";
 
 const router = Router();
 const adminRouter = Router();
@@ -33,6 +34,12 @@ const wrap = (handler: (req: Request) => Promise<unknown>) => async (req: Reques
   }
 };
 router.use(enabled, requireUserAuth, requireActiveAccount);
+router.get("/campaigns", wrap(() => listProtectedCampaigns()));
+router.get("/campaigns/:campaignId", wrap(req => protectedCampaign(uuid.parse(req.params.campaignId), actor(req))));
+router.post("/campaigns/:campaignId/register", wrap(req => {
+  z.object({}).strict().parse(req.body ?? {});
+  return registerProtectedInterest(uuid.parse(req.params.campaignId), actor(req));
+}));
 router.get("/communities", wrap(req => directory(z.string().trim().max(120).parse(req.query.q ?? ""))));
 router.get("/partner/inbox", wrap(req => partnerInbox(actor(req))));
 router.post("/partner/:projectId/:agreementId/accept", wrap(req => {

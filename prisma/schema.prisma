@@ -214,6 +214,7 @@ model User {
   collabProposals CollabAgreement[] @relation("CollabProposer")
   verifiedCollabCommunities CollabCommunity[] @relation("CollabRepresentative")
   collabAcceptances CollabAcceptance[]
+  protectedCollabEntries ProtectedCollabEntry[]
   @@index([status])
   @@index([createdAt])
 }
@@ -641,6 +642,8 @@ model CollabAgreement {
   communityId String? @db.Uuid
   community CollabCommunity? @relation(fields: [communityId], references: [id], onDelete: Restrict)
   acceptance CollabAcceptance?
+  campaignPolicy String?
+  campaign ProtectedCollabCampaign?
   gtd Int
   fcfs Int
   state CollabState @default(PROPOSED)
@@ -685,4 +688,35 @@ model CollabAcceptance {
   acceptedAt DateTime @default(now())
   agreement CollabAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
   acceptedBy User @relation(fields: [acceptedById], references: [id], onDelete: Restrict)
+}
+
+enum ProtectedCollabStatus {
+  OPEN
+  CANCELLED
+}
+model ProtectedCollabCampaign {
+  id String @id @default(uuid()) @db.Uuid
+  agreementId String @unique @db.Uuid
+  termsHash String
+  policyVersion String
+  opensAt DateTime
+  closesAt DateTime
+  status ProtectedCollabStatus @default(OPEN)
+  createdAt DateTime @default(now())
+  agreement CollabAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  entries ProtectedCollabEntry[]
+  @@index([status, closesAt])
+}
+model ProtectedCollabEntry {
+  id String @id @default(uuid()) @db.Uuid
+  campaignId String @db.Uuid
+  userId String @db.Uuid
+  discordAccountId String
+  guildJoinedAt DateTime
+  verifiedAt DateTime
+  createdAt DateTime @default(now())
+  campaign ProtectedCollabCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@unique([campaignId, userId])
+  @@unique([campaignId, discordAccountId])
 }

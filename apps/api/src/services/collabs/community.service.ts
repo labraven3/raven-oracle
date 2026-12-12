@@ -36,7 +36,7 @@ export async function directory(query: string) {
 export async function partnerInbox(userId: string) {
   const agreements = await prisma.collabAgreement.findMany({
     where: { community: { representativeId: userId, revokedAt: null }, workspace: { project: { status: "APPROVED", category: "NFT", deletedAt: null } } },
-    select: { id: true, projectId: true, proposedById: true, communityId: true, communityName: true, communityUrl: true, gtd: true, fcfs: true, state: true, acceptance: { select: { acceptedAt: true, termsHash: true } }, workspace: { select: { project: { select: { name: true } } } } },
+    select: { id: true, projectId: true, proposedById: true, communityId: true, communityName: true, communityUrl: true, gtd: true, fcfs: true, campaignPolicy: true, state: true, acceptance: { select: { acceptedAt: true, termsHash: true } }, workspace: { select: { project: { select: { name: true } } } } },
     orderBy: { createdAt: "desc" }, take: 100,
   });
   return agreements.map(({proposedById, ...a}) => ({ ...a, termsHash: collabTermsHash({...a, proposedById}) }));

@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { applyAllocationAction } from "./allocation-policy.js";
 import { collabTermsHash, independentPartner } from "./partner-policy.js";
+import { PROTECTED_POLICY, campaignWindow } from "./protected-policy.js";
 
 type Tx = Prisma.TransactionClient;
 type Role = "FOUNDER" | "CM" | "AUDITOR";
@@ -57,7 +58,7 @@ export async function readWorkspace(projectId: string, userId: string) {
     const member = await membership(tx, projectId, userId, ["FOUNDER", "CM", "AUDITOR"]);
     const [pools, agreements, members] = await Promise.all([
       tx.collabPool.findMany({ where: { projectId }, orderBy: { tier: "asc" } }),
-      tx.collabAgreement.findMany({ where: { projectId }, orderBy: { createdAt: "desc" }, take: 100, include: { events: { orderBy: { createdAt: "asc" } }, acceptance: { select: { acceptedAt: true, termsHash: true } }, community: { select: { revokedAt: true } } } }),
+      tx.collabAgreement.findMany({ where: { projectId }, orderBy: { createdAt: "desc" }, take: 100, include: { events: { orderBy: { createdAt: "asc" } }, acceptance: { select: { acceptedAt: true, termsHash: true } }, community: { select: { revokedAt: true } }, campaign: { select: { id: true, opensAt: true, closesAt: true, status: true, _count: { select: { entries: true } } } } } }),
       member.role === "FOUNDER" ? tx.collabMembership.findMany({ where: { projectId }, select: { userId: true, role: true, createdAt: true } }) : Promise.resolve([]),
     ]);
     return { role: member.role, pools, agreements, members };
@@ -122,7 +123,7 @@ export async function propose(projectId: string, actorId: string, input: Proposa
     }
     const community = await lockCommunity(tx, input.communityId);
     await ensureIndependentPartner(tx, projectId, actorId, community.representativeId);
-    const created = await tx.collabAgreement.create({ data: { projectId, proposedById: actorId, ...input, communityName: community.name, communityUrl: community.officialUrl } });
+    const created = await tx.collabAgreement.create({ data: { projectId, proposedById: actorId, ...input, communityName: community.name, communityUrl: community.officialUrl, campaignPolicy: PROTECTED_POLICY } });
     await audit(tx, projectId, actorId, "Verified community collaboration proposed", { agreementId: created.id, communityId: community.id, termsHash: collabTermsHash(created) });
     return created;
   });
@@ -141,6 +142,7 @@ export async function decide(projectId: string, agreementId: string, actorId: st
       const acceptance = await tx.collabAcceptance.findUnique({ where: { agreementId } });
       if (!acceptance || acceptance.acceptedById !== community.representativeId || acceptance.termsHash !== collabTermsHash(agreement)) fail(409, "PARTNER_ACCEPTANCE_REQUIRED");
       if (agreement.state === "RESERVED") return agreement;
+      if (agreement.campaignPolicy !== PROTECTED_POLICY) fail(409, "NEW_PROTECTED_TERMS_REQUIRED");
     }
     if (decision === "CANCEL" && agreement.state === "CANCELLED") return agreement;
     if (agreement.state === "CANCELLED") fail(409, "AGREEMENT_CANCELLED");
@@ -166,6 +168,12 @@ export async function decide(projectId: string, agreementId: string, actorId: st
     }
     const state = decision === "RESERVE" ? "RESERVED" : "CANCELLED";
     const updated = await tx.collabAgreement.update({ where: { id: agreementId }, data: { state } });
+    if (decision === "RESERVE") {
+      const window = campaignWindow(new Date());
+      await tx.protectedCollabCampaign.create({ data: { agreementId, termsHash: collabTermsHash(agreement), policyVersion: PROTECTED_POLICY, ...window } });
+    } else {
+      await tx.protectedCollabCampaign.updateMany({ where: { agreementId, status: "OPEN" }, data: { status: "CANCELLED" } });
+    }
     await audit(tx, projectId, actorId, "Collaboration planning state changed", { agreementId, before: agreement.state, after: state });
     return updated;
   }, { maxWait: 10000, timeout: 20000 });
