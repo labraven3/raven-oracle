@@ -5,7 +5,9 @@ import { API_BASE_URL } from "@/lib/api-config";
 import { getToken } from "@/lib/auth";
 import { useTheme } from "@/contexts/ThemeContext";
 
-type Campaign = { id: string; opensAt: string; closesAt: string; status: "OPEN" | "CANCELLED"; policyVersion: string; termsHash: string; agreement: { gtd: number; fcfs: number; communityName: string; workspace: { project: { name: string } } }; _count: { entries: number }; entered?: boolean };
+type Campaign = { id: string; opensAt: string; closesAt: string; status: "OPEN" | "CANCELLED"; policyVersion: string; termsHash: string; agreement: { gtd: number; fcfs: number; communityName: string; workspace: { project: { name: string } } }; _count: { entries: number }; entered?: boolean; walletProof?: {address:string;verifiedAt:string} | null };
+type SolanaProvider = { connect: () => Promise<{publicKey:{toString():string}}>; signMessage: (message:Uint8Array, encoding?:"utf8") => Promise<{signature:Uint8Array;publicKey?:{toString():string}}> };
+type Challenge = {id:string;address:string;message:string;expiresAt:string};
 async function api<T>(suffix: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   const token = getToken();
@@ -41,11 +43,30 @@ export default function ProtectedCampaigns({ id }: { id?: string }) {
       try{setRows([await api<Campaign>("/"+campaign.id)]);}catch{setRows(old=>old.map(row=>row.id===campaign.id?{...row,entered:true}:row));setError("Registration recorded, but the latest count could not be refreshed.");}
     }catch(e){setError(e instanceof Error?e.message:"Registration failed");}finally{setBusy(false);}
   }
+  async function verifyWallet(campaign:Campaign) {
+    setBusy(true);setError("");setMessage("");
+    try {
+      const browser=window as Window & {phantom?:{solana?:SolanaProvider};solana?:SolanaProvider};
+      const wallet=browser.phantom?.solana??browser.solana;
+      if(!wallet?.connect||!wallet.signMessage)throw new Error("Install or unlock a Solana wallet with message-signing support.");
+      const connected=await wallet.connect();
+      const address=connected.publicKey.toString();
+      if(!window.confirm("Lock this public wallet for this campaign? "+address+" — you will sign a message only, never a transaction."))return;
+      const challenge=await api<Challenge>("/"+campaign.id+"/wallet/challenge",{method:"POST",body:JSON.stringify({address})});
+      if(challenge.address!==address)throw new Error("Challenge address mismatch.");
+      const signed=await wallet.signMessage(new TextEncoder().encode(challenge.message),"utf8");
+      if(signed.publicKey&&signed.publicKey.toString()!==address)throw new Error("Wallet changed during signing.");
+      const signature=Array.from(signed.signature,byte=>byte.toString(16).padStart(2,"0")).join("");
+      const proof=await api<{address:string;verifiedAt:string}>("/"+campaign.id+"/wallet/confirm",{method:"POST",body:JSON.stringify({challengeId:challenge.id,signature})});
+      setRows(old=>old.map(row=>row.id===campaign.id?{...row,walletProof:proof}:row));
+      setMessage("Solana wallet ownership verified and locked. No mint rights or whitelist award issued.");
+    }catch(e){setError(e instanceof Error?e.message:"Wallet verification failed");}finally{setBusy(false);}
+  }
   return <div className={`min-h-screen ${light?"bg-[#f6f7fb] text-slate-900":"bg-[#09090d] text-zinc-100"}`}><div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
     <Link href={id?"/collabs/campaigns":"/collabs"} className={`text-sm ${muted}`}>← {id?"All protected campaigns":"Raven Collabs"}</Link>
     <p className="mt-6 text-xs font-semibold uppercase tracking-widest text-violet-500">Raven Guard · Registration preview</p>
     <h1 className="mt-3 text-4xl font-semibold tracking-tight">{id?"Protected campaign":"Protected campaigns"}</h1>
-    <p className={`mt-4 max-w-3xl text-sm leading-6 ${muted}`}>Founder-reserved and independently accepted community allocations. Register your interest using a linked Discord account. Wallet verification, final eligibility, random draws and mint grants are not available in this preview.</p>
+    <p className={`mt-4 max-w-3xl text-sm leading-6 ${muted}`}>Founder-reserved and independently accepted community allocations. Register your interest using a linked Discord account. Experimental Solana message-signature verification is available after registration. Final eligibility, random draws and mint grants are not available in this preview.</p>
     {error&&<p role="alert" className="mt-5 rounded-xl border border-amber-500/30 p-4 text-sm">{error} <Link href="/login" className="underline">Sign in</Link></p>}
     {message&&<p role="status" className="mt-5 rounded-xl border border-emerald-500/30 p-4 text-sm">{message}</p>}
     <div className={`mt-7 grid gap-4 ${id?"":"sm:grid-cols-2"}`}>{loading?<p>Loading campaigns…</p>:rows.length===0?<p className={`rounded-2xl border p-6 ${panel}`}>No available campaigns.</p>:rows.map(c=>{
@@ -53,7 +74,7 @@ export default function ProtectedCampaigns({ id }: { id?: string }) {
       return <article key={c.id} className={`rounded-2xl border p-6 ${panel}`}><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{c.agreement.workspace.project.name}</h2><p className={`mt-1 text-sm ${muted}`}>{c.agreement.communityName}</p></div><span className="text-xs font-semibold text-violet-500">{open?"Registration open":"Registration closed"}</span></div>
       <div className="mt-5 grid grid-cols-2 gap-3">{[{name:"GTD",value:c.agreement.gtd},{name:"FCFS",value:c.agreement.fcfs}].map(t=><div key={t.name} className="rounded-xl border border-current/10 p-4"><p className={`text-xs ${muted}`}>{t.name} reserved</p><p className="mt-2 text-3xl font-semibold">{t.value}</p></div>)}</div>
       <p className={`mt-4 text-sm ${muted}`}>{c._count.entries} registrations · Closes {new Date(c.closesAt).toLocaleString()}</p>
-      {id?<><div className={`mt-4 rounded-xl border border-current/10 p-4 text-sm leading-6 ${muted}`}><p>Requirements: link one Discord account; belong to the verified community at least 7 days before campaign opening; no project team, proposer or community representative entries.</p><Link href="/account" className="underline">Manage linked accounts</Link></div><details className={`mt-4 text-xs ${muted}`}><summary>Accepted terms commitment</summary><p className="mt-2 break-all font-mono">{c.termsHash}</p></details>{c.entered?<p className="mt-5 text-sm font-semibold text-violet-500">Registration recorded</p>:<button disabled={busy||!open} onClick={()=>void register(c)} className="mt-5 rounded-lg bg-violet-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy?"Verifying…":"Verify Discord and register"}</button>}</>:<Link href={"/collabs/campaigns/"+c.id} className="mt-5 inline-flex rounded-lg bg-violet-600 px-5 py-3 text-sm font-semibold text-white">View campaign →</Link>}
+      {id?<><div className={`mt-4 rounded-xl border border-current/10 p-4 text-sm leading-6 ${muted}`}><p>Requirements: link one Discord account; belong to the verified community at least 7 days before campaign opening; no project team, proposer or community representative entries.</p><Link href="/account" className="underline">Manage linked accounts</Link></div><details className={`mt-4 text-xs ${muted}`}><summary>Accepted terms commitment</summary><p className="mt-2 break-all font-mono">{c.termsHash}</p></details>{c.entered?<div className="mt-5 space-y-3"><p className="text-sm font-semibold text-violet-500">Registration recorded</p>{c.walletProof?<div className="rounded-xl border border-emerald-500/30 p-4"><p className="text-sm font-semibold text-emerald-500">Solana ownership verified</p><p className="mt-2 break-all text-xs">{c.walletProof.address}</p><p className="mt-2 text-xs">Locked to this registration. This is not a mint grant.</p></div>:<><p className={`text-sm ${muted}`}>Optional Solana identity preview. No transaction or payment is required. The verified address cannot be replaced.</p><button disabled={busy||!open} onClick={()=>void verifyWallet(c)} className="rounded-lg bg-violet-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy?"Verifying…":"Connect Solana wallet and sign"}</button></>}</div>:<button disabled={busy||!open} onClick={()=>void register(c)} className="mt-5 rounded-lg bg-violet-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy?"Verifying…":"Verify Discord and register"}</button>}</>:<Link href={"/collabs/campaigns/"+c.id} className="mt-5 inline-flex rounded-lg bg-violet-600 px-5 py-3 text-sm font-semibold text-white">View campaign →</Link>}
       </article>;
     })}</div>
   </div></div>;

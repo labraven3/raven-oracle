@@ -746,4 +746,5 @@ model ProtectedWalletProof {
   entry ProtectedCollabEntry @relation(fields: [entryId, campaignId], references: [id, campaignId], onDelete: Restrict)
   challenge ProtectedWalletChallenge @relation(fields: [challengeId], references: [id], onDelete: Restrict)
   @@unique([campaignId, address])
+  @@unique([entryId, campaignId])
 }

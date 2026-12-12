@@ -19,7 +19,8 @@ CREATE TABLE "ProtectedWalletProof" (
   "signature" TEXT NOT NULL,
   "verifiedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY ("entryId","campaignId") REFERENCES "ProtectedCollabEntry"("id","campaignId") ON DELETE RESTRICT ON UPDATE CASCADE,
-  UNIQUE ("campaignId","address")
+  UNIQUE ("campaignId","address"),
+  UNIQUE ("entryId","campaignId")
 );
 CREATE TRIGGER raven_protected_wallet_challenge_locked BEFORE UPDATE OR DELETE ON "ProtectedWalletChallenge"
 FOR EACH ROW EXECUTE FUNCTION raven_collab_ledger_no_mutation();

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUID, generateKeyPairSync, sign } from "node:crypto";
 import { test } from "node:test";
 
 // Never run fixture writes against a deployed database. CI owns a disposable DB.
@@ -14,6 +14,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
   const { verifyCommunity, acceptProposal } = await import("./community.service.js");
   const { collabTermsHash } = await import("./partner-policy.js");
   const { registerProtectedInterest } = await import("./protected-campaign.service.js");
+  const { issueWalletChallenge, confirmWalletProof } = await import("./wallet-proof.service.js");
   const originalFetch = globalThis.fetch;
   try {
     const [admin, founder, cm, partner, participant, outsider] = await Promise.all(["admin","founder","cm","partner","participant","outsider"].map(role => prisma.user.create({data:{status:"ACTIVE",role:role==="admin"?"ADMIN":"USER"}})));
@@ -56,13 +57,35 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await assert.rejects(registerProtectedInterest(campaign.id,cm.id),/PROJECT_OR_PARTNER_INELIGIBLE/);
     await assert.rejects(registerProtectedInterest(campaign.id,partner.id),/PROJECT_OR_PARTNER_INELIGIBLE/);
     await assert.rejects(registerProtectedInterest(campaign.id,outsider.id),/ONE_LINKED_DISCORD_ACCOUNT_REQUIRED/);
+    const {publicKey,privateKey}=generateKeyPairSync("ed25519");
+    const raw=publicKey.export({format:"der",type:"spki"}).subarray(-32);
+    const alphabet="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    let value=BigInt("0x"+raw.toString("hex")),address="";
+    while(value>0n){address=alphabet[Number(value%58n)]+address;value/=58n;}
+    let zeros=0;while(zeros<raw.length&&raw[zeros]===0)zeros++;address="1".repeat(zeros)+address;
+    const challenge=await issueWalletChallenge(campaign.id,participant.id,address);
+    const signature=sign(null,Buffer.from(challenge.message),privateKey).toString("hex");
+    await assert.rejects(confirmWalletProof(campaign.id,participant.id,challenge.id,"ff".repeat(64)),/INVALID_WALLET_SIGNATURE/);
+    await assert.rejects(issueWalletChallenge(campaign.id,cm.id,address),/REGISTER_FIRST/);
+    const proof=await confirmWalletProof(campaign.id,participant.id,challenge.id,signature);
+    assert.equal(proof.address,address);
+    assert.equal((await confirmWalletProof(campaign.id,participant.id,challenge.id,signature)).address,address);
+    await assert.rejects(issueWalletChallenge(campaign.id,participant.id,address),/WALLET_ALREADY_LOCKED/);
+    await prisma.socialAccount.create({data:{userId:outsider.id,provider:"DISCORD",providerAccountId:"123456789012345682"}});
+    await registerProtectedInterest(campaign.id,outsider.id);
+    await assert.rejects(confirmWalletProof(campaign.id,outsider.id,challenge.id,signature),/CHALLENGE_NOT_FOUND/);
+    const second=await issueWalletChallenge(campaign.id,outsider.id,address);
+    const secondSignature=sign(null,Buffer.from(second.message),privateKey).toString("hex");
+    await assert.rejects(confirmWalletProof(campaign.id,outsider.id,second.id,secondSignature),/WALLET_ALREADY_ENTERED/);
+    await assert.rejects(prisma.protectedWalletProof.update({where:{entryId:entry.id},data:{signature:"ff".repeat(64)}}));
     await assert.rejects(prisma.protectedCollabEntry.update({where:{id:entry.id},data:{guildJoinedAt:new Date(0)}}));
     await decide(project.id,campaign.agreementId,founder.id,"CANCEL");
     await decide(project.id,campaign.agreementId,founder.id,"CANCEL");
     assert.equal((await prisma.protectedCollabCampaign.findUniqueOrThrow({where:{id:campaign.id}})).status,"CANCELLED");
     assert.ok((await prisma.collabPool.findMany({where:{projectId:project.id}})).every(p=>p.reserved===0));
     await assert.rejects(registerProtectedInterest(campaign.id,participant.id),/CAMPAIGN_NOT_AVAILABLE/);
-    assert.equal(await prisma.protectedCollabEntry.count({where:{campaignId:campaign.id}}),1);
+    assert.equal(await prisma.protectedCollabEntry.count({where:{campaignId:campaign.id}}),2);
+    assert.equal(await prisma.protectedWalletProof.count({where:{campaignId:campaign.id}}),1);
     assert.equal(await prisma.raffle.count({where:{projectId:project.id}}),0);
   } finally {
     globalThis.fetch=originalFetch;
