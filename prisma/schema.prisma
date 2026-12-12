@@ -717,6 +717,33 @@ model ProtectedCollabEntry {
   createdAt DateTime @default(now())
   campaign ProtectedCollabCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  walletChallenges ProtectedWalletChallenge[]
+  walletProof ProtectedWalletProof?
   @@unique([campaignId, userId])
   @@unique([campaignId, discordAccountId])
+  @@unique([id, campaignId])
+}
+
+model ProtectedWalletChallenge {
+  id String @id @default(uuid()) @db.Uuid
+  entryId String @db.Uuid
+  address String
+  message String
+  nonce String @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  entry ProtectedCollabEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  proof ProtectedWalletProof?
+  @@index([entryId, expiresAt])
+}
+model ProtectedWalletProof {
+  entryId String @id @db.Uuid
+  campaignId String @db.Uuid
+  challengeId String @unique @db.Uuid
+  address String
+  signature String
+  verifiedAt DateTime @default(now())
+  entry ProtectedCollabEntry @relation(fields: [entryId, campaignId], references: [id, campaignId], onDelete: Restrict)
+  challenge ProtectedWalletChallenge @relation(fields: [challengeId], references: [id], onDelete: Restrict)
+  @@unique([campaignId, address])
 }

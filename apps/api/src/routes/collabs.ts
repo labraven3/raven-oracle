@@ -7,6 +7,8 @@ import { env } from "../config/env.js";
 import { verifyCommunity, revokeCommunity, directory, partnerInbox, acceptProposal } from "../services/collabs/community.service.js";
 import { listProtectedCampaigns, protectedCampaign, registerProtectedInterest } from "../services/collabs/protected-campaign.service.js";
 
+import { issueWalletChallenge, confirmWalletProof } from "../services/collabs/wallet-proof.service.js";
+
 const router = Router();
 const adminRouter = Router();
 const uuid = z.string().uuid();
@@ -39,6 +41,11 @@ router.get("/campaigns/:campaignId", wrap(req => protectedCampaign(uuid.parse(re
 router.post("/campaigns/:campaignId/register", wrap(req => {
   z.object({}).strict().parse(req.body ?? {});
   return registerProtectedInterest(uuid.parse(req.params.campaignId), actor(req));
+}));
+router.post("/campaigns/:campaignId/wallet/challenge", wrap(req => issueWalletChallenge(uuid.parse(req.params.campaignId), actor(req), z.object({address:z.string().trim().min(32).max(44)}).strict().parse(req.body).address)));
+router.post("/campaigns/:campaignId/wallet/confirm", wrap(req => {
+  const body=z.object({challengeId:uuid,signature:z.string().regex(/^[a-f0-9]{128}$/)}).strict().parse(req.body);
+  return confirmWalletProof(uuid.parse(req.params.campaignId),actor(req),body.challengeId,body.signature);
 }));
 router.get("/communities", wrap(req => directory(z.string().trim().max(120).parse(req.query.q ?? ""))));
 router.get("/partner/inbox", wrap(req => partnerInbox(actor(req))));
