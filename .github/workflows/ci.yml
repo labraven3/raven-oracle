@@ -22,3 +22,34 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npx tsx --test apps/api/src/services/collabs/allocation-policy.test.ts apps/api/src/services/collabs/partner-policy.test.ts apps/api/src/services/collabs/protected-policy.test.ts
+
+  collab-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: raven_oracle
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d raven_oracle"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      NODE_ENV: test
+      JWT_SECRET: disposable-ci-test-secret-not-for-production-1234567890
+      DISCORD_BOT_TOKEN: mock-ci-token-never-use-outside-ci
+      RAVEN_COLLAB_TEST_DB: disposable-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm install
+      - run: npx prisma migrate deploy
+      - run: npx tsx --test apps/api/src/services/collabs/protected-campaign.integration.test.ts
