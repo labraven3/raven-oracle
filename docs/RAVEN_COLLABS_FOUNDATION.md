@@ -57,3 +57,5 @@ Routes (all user routes require an active account):
 - POST .../:projectId/proposals/:agreementId/decision — founder RESERVE or CANCEL.
 
 Before release: run PostgreSQL integration tests for concurrency, transaction rollback across tiers, revoked/cross-project roles, replays, invalid requests, admin provisioning and legacy regression. The CI policy tests are not a substitute for integration tests.
+
+The staging-only planning UI is available at /collabs/workspace and full-admin provisioning at /admin/collabs. The backend feature flag remains authoritative; the pages cannot activate it. The UI exposes member grants, budget initialization, proposals, reservation/cancellation, and recent ledger events. Verify actual page rendering and API authentication before enabling staging.

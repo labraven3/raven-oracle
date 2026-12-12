@@ -19,6 +19,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     { title: "Chain Management", icon: "⛓️", href: "/admin/chains", description: "Add, disable & remove chains" },
     { title: "Project Chain Audit", icon: "🧭", href: "/admin/project-chains", description: "Verify project chain mappings" },
     { title: "Project Approval", icon: "✅", href: "/admin/approvals", description: "Review readiness & approve projects" },
+    { title: "Collab Verification", icon: "🛡️", href: "/admin/collabs", description: "Provision verified founders (preview)" },
     { title: "Google Integrations", icon: "📗", href: "/admin/google-integrations", description: "Creator Google Drive connections" },
     { title: "Audit Logs", icon: "📋", href: "/admin/audit-logs", description: "View system logs" },
     { title: "Alpha Moderation", icon: "⚡", href: "/admin/alpha", description: "Review alpha submissions" },
