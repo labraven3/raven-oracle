@@ -82,7 +82,7 @@ export default function SiteHeader() {
     };
   }, [pathname]);
 
-  const nav = [["/projects", "NFT Projects"], ["/raffles", "Raffles"], ["/how-it-works", "How it Works"], ["/docs", "Docs"]] as const;
+  const nav = [["/raffles", "Raffles"], ["/projects", "Projects"], ["/collabs", "Collabs"], ["/how-it-works", "How it Works"], ["/docs", "Docs"]] as const;
 
   return (
     <nav className="sticky top-0 z-50 border-b border-white/[.08] bg-black/70 backdrop-blur-xl" aria-label="Primary navigation">

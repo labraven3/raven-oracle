@@ -1,0 +1,41 @@
+# Raven Collabs / Raven Guard — phase 1 foundation
+
+Status: development preview only. The homepage and Collabs product page are UI work; the pure allocation policy is not yet connected to the database or API. Existing raffles are unchanged. No production migration or release is part of this draft.
+
+## Product goal
+Remove discretionary whitelist custody from collaboration managers and community representatives. A CM negotiates a collaboration but cannot reserve, distribute, replace, or export winner wallets. A fair draw is not sufficient if the entrant pool can be rigged.
+
+## Required protected workflow
+1. Founder establishes separate GTD and FCFS budgets per project. Verify founder authority independently of catalog submission.
+2. CM proposes a collaboration with an independently verified community and quantities. Community representative accepts the same terms.
+3. Founder or a narrowly scoped internal policy worker approves immutable terms and reserves the exact budget in a database transaction.
+4. System creates protected raffle(s) with fixed eligibility, deadline, quantities and community identifiers. Reuse the existing raffle engine only after protected-mode guards are applied to all mutation paths.
+5. Participants verify linked accounts and sign a fresh, domain-bound, expiring wallet challenge before the eligibility deadline.
+6. System locks the eligible-entry snapshot and draws with publicly verifiable randomness, or uses a declared immutable FCFS ordering. Do not confuse GTD mint priority with a raffle's method of selecting winners.
+7. System atomically records awards and ledger settlement. Unclaimed or unfilled spots return or go to predeclared alternates, never to a CM.
+8. Founder obtains the canonical allowlist and integrity commitment. A supported mint contract or mint provider must enforce that commitment; exported spreadsheets alone cannot guarantee end-to-end integrity.
+
+## Proposed data and enforcement
+- ProjectMember: project-scoped membership, founder, CM and auditor permissions; partner membership is scoped to the community.
+- AllocationPool: project and prize tier; total, reserved and distributed with database CHECK constraints.
+- Collaboration: project, partner, proposed quantities, immutable accepted terms and state.
+- AllocationEvent: append-only event, actor, agreement ID, prize tier, count, idempotency key and audit metadata.
+- ProtectedRaffle: server-owned link to agreement and tier, with a unique constraint and immutable terms.
+- AllocationAward: unique award per agreed policy and campaign; bound to verified participant and wallet.
+- WalletVerification and AllowlistCommitment: challenge lifecycle and final canonical list digest.
+
+The pure policy in apps/api/src/services/collabs/allocation-policy.ts validates arithmetic and actor classes. It does not authorize a request, persist a balance, enforce concurrency, or prove randomness. Never accept role or balance values from an HTTP caller. A transactional service must resolve membership and lock rows (or use serializable transactions with retries), enforce per-collaboration and project-wide limits, and record idempotent events. Settlement and raffle winner writes must share a transaction or use a durable reconciled outbox. Every existing creator/admin mutation path must enforce protected mode centrally; admin break-glass should be explicit, separately authorized and audited.
+
+## Abuse cases and acceptance tests before release
+- CM receives authority for 50 spots but tries to keep 10: rejected by backend, ledger remains unchanged.
+- CM tries to change accepted quantities or select friends as winners: rejected, even by direct HTTP calls.
+- Two concurrent 30-spot reservations against 50 available: cannot both succeed.
+- Replayed reservation/draw/settlement request: cannot duplicate allocation.
+- Fake community, restricted friends-only entrant pool, shared wallets, compromised partner, multiple accounts: independently verify community eligibility, review risk signals and disclose conflicts; no claim of perfect detection.
+- Founder or platform admin bypasses protected rules via legacy route: rejected or recorded through controlled break-glass.
+- Worker failure after closure: retry safely, no duplicate winners or lost reservations.
+- Tampered exported list: commitment mismatch; supported mint integration rejects mismatched list.
+- Regression: existing unprotected raffles, project approval, auth, CAPTCHA, winner export, Discord promotion, light/dark mode and mobile layout still work.
+
+## Build and release gate
+Follow docs/GOLDEN_RULES.md. Run existing CI, typecheck and build, plus policy tests (from apps/api: npx tsx --test src/services/collabs/allocation-policy.test.ts). Verify both themes and mobile/desktop manually. Do not deploy or describe Collabs as live until the transactional API, authorization, persistence, tests, audit and mint handoff are complete.

@@ -11,7 +11,9 @@ type Raffle = {
   prizeName: string;
   prizeQuantity: number;
   endsAt: string;
+  startsAt?: string;
   status: string;
+  raffleStatus?: string;
   project?: { name?: string | null; logoUrl?: string | null } | null;
   _count?: { entries: number };
 };
@@ -416,11 +418,13 @@ function ProjectCard({ project }: { project: Project }) {
 }
 
 export default function HomePage() {
-  const [data, setData] = useState<{ projects: Project[]; raffles: Raffle[] }>({
-    projects: [],
-    raffles: [],
-  });
+  const { theme } = useTheme();
+  const light = theme === "light";
+  const [data, setData] = useState<{ projects: Project[]; raffles: Raffle[] }>({ projects: [], raffles: [] });
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"live" | "upcoming" | "all">("live");
 
   useEffect(() => {
     let active = true;
@@ -433,98 +437,100 @@ export default function HomePage() {
         }
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : "Unable to load live data");
+      } finally {
+        if (active) setLoading(false);
       }
     };
-    load();
+    void load();
     const timer = window.setInterval(load, 15000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
+    return () => { active = false; window.clearInterval(timer); };
   }, []);
 
-  const activeRaffles = useMemo(
-    () => data.raffles.filter((raffle) => raffle.status === "PUBLISHED"),
-    [data.raffles],
-  );
+  const isLive = (raffle: Raffle) => ["ACTIVE", "PUBLISHED"].includes(raffle.raffleStatus ?? raffle.status);
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleRaffles = useMemo(() => data.raffles.filter((raffle) => {
+    const status = raffle.raffleStatus ?? raffle.status;
+    const live = status === "ACTIVE" || status === "PUBLISHED";
+    const matches = [raffle.title, raffle.prizeName, raffle.project?.name ?? ""].join(" ").toLowerCase().includes(normalizedQuery);
+    return matches && (filter === "all" || (filter === "live" ? live : status === "SCHEDULED"));
+  }), [data.raffles, filter, normalizedQuery]);
+  const visibleProjects = data.projects.filter((project) => project.name.toLowerCase().includes(normalizedQuery));
+  const panel = light ? "border-slate-200 bg-white text-slate-900" : "border-white/10 bg-[#111118] text-zinc-100";
+  const muted = light ? "text-slate-600" : "text-zinc-400";
 
   return (
-    <main className="min-h-screen bg-[#050509] text-white">
-      <section className="mx-auto max-w-7xl px-4 pb-10 pt-10 sm:px-6 sm:pt-14">
-        <div className="max-w-4xl">
-          <h1 className="text-5xl font-black tracking-[-.04em] sm:text-7xl">
-            Discover. Enter. <span className="text-violet-300">Win.</span>
-          </h1>
-          <p className="mt-5 max-w-2xl text-base leading-7 text-zinc-400 sm:text-lg">
-            Raven Oracle is built for transparent NFT raffles — clear requirements, real entries and recorded winners.
-          </p>
-          <div className="mt-7 flex flex-wrap gap-3">
-            <Link href="/raffles" className="rounded-xl bg-white px-5 py-3 text-sm font-bold text-black">
-              Explore Raffles
-            </Link>
-            <Link href="/projects" className="rounded-xl border border-white/10 bg-white/[.03] px-5 py-3 text-sm font-bold text-white">
-              NFT Projects
-            </Link>
+    <div className={`min-h-screen ${light ? "bg-[#f6f7fb] text-slate-900" : "bg-[#09090d] text-zinc-100"}`}>
+      <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10 lg:py-12">
+        <section className={`relative overflow-hidden rounded-3xl border p-6 sm:p-10 lg:p-12 ${panel}`}>
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(139,92,246,.18),transparent_55%)]" />
+          <div className="relative grid items-center gap-8 lg:grid-cols-[1.5fr_1fr]">
+            <div>
+              <p className={`text-xs font-semibold uppercase tracking-[.2em] ${light ? "text-violet-700" : "text-violet-300"}`}>The Web3 discovery platform</p>
+              <h1 className="mt-4 max-w-3xl text-4xl font-semibold leading-[1.06] tracking-tight sm:text-5xl lg:text-6xl">Discover more.<br/> <span className={light ? "text-violet-700" : "text-violet-300"}>Win fairly.</span></h1>
+              <p className={`mt-4 max-w-xl text-base leading-7 ${muted}`}>Explore NFT projects, enter raffles with clear requirements, and follow recorded results. Built for collectors and the communities behind every launch.</p>
+              <div className="mt-7 flex flex-wrap gap-3">
+                <Link href="/raffles" className="rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-500">Explore raffles →</Link>
+                <Link href="/projects/new" className={`rounded-xl border px-5 py-3 text-sm font-semibold ${light ? "border-slate-300 hover:bg-slate-100" : "border-white/15 hover:bg-white/5"}`}>Create a project</Link>
+              </div>
+            </div>
+            <div className={`rounded-2xl border p-5 sm:p-6 ${light ? "border-violet-200 bg-violet-50/80" : "border-violet-400/20 bg-[#151221]"}`}>
+              <p className={`text-xs font-semibold uppercase tracking-widest ${light ? "text-violet-700" : "text-violet-300"}`}>In development · Raven Collabs</p>
+              <h2 className="mt-3 text-2xl font-semibold tracking-tight">Every spot accounted for.</h2>
+              <p className={`mt-2 text-sm leading-6 ${muted}`}>Our next product is designed to protect founder-approved whitelist budgets and remove unauthorized distribution from collaboration workflows.</p>
+              <Link href="/collabs" className={`mt-5 inline-flex text-sm font-semibold ${light ? "text-violet-700" : "text-violet-300"}`}>Explore the vision →</Link>
+            </div>
           </div>
-        </div>
+        </section>
 
-        <div className="mt-10">
-          <OgShowcase />
-        </div>
-      </section>
+        <section aria-label="Discovery overview" className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {[
+            { label: "Projects in feed", value: data.projects.length },
+            { label: "Live raffles in feed", value: data.raffles.filter(isLive).length },
+            { label: "Upcoming in feed", value: data.raffles.filter(r => (r.raffleStatus ?? r.status) === "SCHEDULED").length },
+          ].map(item => <div key={item.label} className={`rounded-2xl border p-4 sm:p-5 ${panel}`}><p className={`text-xs font-medium ${muted}`}>{item.label}</p><p className="mt-2 text-2xl font-semibold tabular-nums">{loading || error ? "—" : item.value}</p></div>)}
+        </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-        <div className="mb-7 flex items-end justify-between gap-4">
-          <div>
-            <div className="text-xs font-black uppercase tracking-[.25em] text-violet-300">NFT PROJECTS</div>
-            <h2 className="mt-2 text-3xl font-black sm:text-4xl">Projects on Raven Oracle</h2>
+        <section className="mt-10" aria-labelledby="raffle-discovery">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div><p className={`text-xs font-semibold uppercase tracking-widest ${light ? "text-violet-700" : "text-violet-300"}`}>Discover opportunities</p><h2 id="raffle-discovery" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Raffles</h2></div>
+            <Link href="/raffles" className={`text-sm font-semibold ${muted}`}>View all raffles →</Link>
           </div>
-          <Link href="/projects" className="text-sm font-bold text-zinc-300">View all →</Link>
-        </div>
-        {data.projects.length ? (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {data.projects.map((project) => <ProjectCard key={project.id} project={project} />)}
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <div className={`flex flex-wrap gap-1 rounded-xl border p-1 ${panel}`} aria-label="Raffle filter">
+              {(["live", "upcoming", "all"] as const).map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className={`rounded-lg px-3 py-2 text-sm font-medium capitalize ${filter === value ? "bg-violet-600 text-white" : muted}`}>{value}</button>)}
+            </div>
+            <label className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2.5 sm:w-auto ${panel}`}>
+              <span className={`text-xs font-semibold ${muted}`}>Search</span>
+              <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Projects or raffles" aria-label="Search projects or raffles" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-500 sm:w-52 focus-visible:ring-2 focus-visible:ring-violet-500" />
+              {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className={muted}>×</button>}
+            </label>
           </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-white/10 px-6 py-14 text-center text-zinc-500">
-            No NFT projects yet.
-          </div>
-        )}
-      </section>
+          {error && <p role="status" className="mt-4 text-sm text-amber-500">The live feed could not be refreshed. Please try again shortly.</p>}
+          {loading ? <div role="status" className={`mt-4 rounded-2xl border p-8 text-center ${panel}`}>Loading raffles…</div> : visibleRaffles.length ? (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {visibleRaffles.map(raffle => {
+                const live = isLive(raffle);
+                return <Link key={raffle.id} href={`/raffles/${raffle.id}`} className={`group rounded-2xl border p-5 transition hover:border-violet-500/60 focus-visible:ring-2 focus-visible:ring-violet-500 ${panel}`}>
+                  <div className="flex items-center gap-3">
+                    <Logo key={raffle.project?.logoUrl ?? raffle.id} src={raffle.project?.logoUrl} name={raffle.project?.name ?? raffle.title}/>
+                    <div className="min-w-0 flex-1"><p className={`truncate text-xs ${muted}`}>{raffle.project?.name ?? "Raffle"}</p><h3 className="mt-1 break-words text-base font-semibold">{raffle.title}</h3></div>
+                    <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${live ? (light ? "bg-emerald-100 text-emerald-800" : "bg-emerald-400/10 text-emerald-300") : (light ? "bg-slate-100 text-slate-700" : "bg-white/10 text-zinc-300")}`}>{live ? "Live" : "Upcoming"}</span>
+                  </div>
+                  <p className={`mt-4 text-sm ${muted}`}>{raffle.prizeName} × {raffle.prizeQuantity}</p>
+                  <div className={`mt-4 flex flex-wrap justify-between gap-2 border-t pt-4 text-xs ${light ? "border-slate-200" : "border-white/10"} ${muted}`}><span>{(raffle._count?.entries ?? 0).toLocaleString()} entries</span><span>{live ? `Ends in ${remaining(raffle.endsAt)}` : raffle.startsAt ? `Starts ${new Date(raffle.startsAt).toLocaleDateString()}` : "Scheduled"}</span><span className={light ? "text-violet-700" : "text-violet-300"}>View →</span></div>
+                </Link>;
+              })}
+            </div>
+          ) : <div className={`mt-4 rounded-2xl border p-8 text-center text-sm ${panel} ${muted}`}>{error ? "Raffle feed unavailable." : "No raffles match your current filters."} <Link href="/raffles" className="underline">Browse all raffles</Link></div>}
+        </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-        <div className="mb-7 flex items-end justify-between gap-4">
-          <div>
-            <div className="text-xs font-black uppercase tracking-[.25em] text-violet-300">LIVE RAFFLES</div>
-            <h2 className="mt-2 text-3xl font-black sm:text-4xl">Raffles you can enter</h2>
-          </div>
-          <Link href="/raffles" className="text-sm font-bold text-zinc-300">View all →</Link>
-        </div>
-        {activeRaffles.length ? (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {activeRaffles.map((raffle) => (
-              <Link
-                key={raffle.id}
-                href={`/raffles/${raffle.id}`}
-                className="rounded-2xl border border-white/[.08] bg-white/[.025] p-5"
-              >
-                <div className="text-xs text-violet-300">LIVE</div>
-                <h3 className="mt-2 text-lg font-black">{raffle.title}</h3>
-                <p className="mt-1 text-sm text-zinc-400">{raffle.prizeName} × {raffle.prizeQuantity}</p>
-                <div className="mt-5 text-xs text-zinc-500">Ends in {remaining(raffle.endsAt)}</div>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-white/10 px-6 py-14 text-center text-zinc-500">
-            No active raffles yet.
-          </div>
-        )}
-      </section>
+        <section className="mt-12" aria-labelledby="project-discovery">
+          <div className="mb-5 flex items-end justify-between gap-3"><div><p className={`text-xs font-semibold uppercase tracking-widest ${light ? "text-violet-700" : "text-violet-300"}`}>The next generation</p><h2 id="project-discovery" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">NFT projects</h2></div><Link href="/projects" className={`text-sm font-semibold ${muted}`}>View all projects →</Link></div>
+          {visibleProjects.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visibleProjects.map(project => <ProjectCard key={project.id} project={project}/>)}</div> : <div className={`rounded-2xl border p-8 text-center text-sm ${panel} ${muted}`}>{loading ? "Loading projects…" : error ? "Project feed unavailable." : "No projects match your search."}</div>}
+        </section>
 
-      {error ? (
-        <div className="mx-auto max-w-7xl px-4 pb-10 text-xs text-amber-300 sm:px-6">Live data: {error}</div>
-      ) : null}
-    </main>
+        <section className="mt-12" aria-label="NFT collection showcase"><h2 className="mb-5 text-2xl font-semibold tracking-tight">Explore NFT culture</h2><OgShowcase /></section>
+      </div>
+    </div>
   );
 }
