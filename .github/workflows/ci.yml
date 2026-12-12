@@ -21,4 +21,4 @@ jobs:
       - run: npm install
       - run: npm run build
       - run: npm run typecheck
-      - run: npx tsx --test apps/api/src/services/collabs/allocation-policy.test.ts
+      - run: npx tsx --test apps/api/src/services/collabs/allocation-policy.test.ts apps/api/src/services/collabs/partner-policy.test.ts

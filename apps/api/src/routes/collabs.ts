@@ -56,7 +56,7 @@ router.post("/workspaces/:projectId/proposals/:agreementId/decision", wrap(req =
   return decide(uuid.parse(req.params.projectId), uuid.parse(req.params.agreementId), actor(req), decision);
 }));
 adminRouter.use(enabled, requireAdminAuth);
-adminRouter.post("/communities", wrap(req => verifyCommunity(actor(req), z.object({ name: z.string().trim().min(1).max(120), officialUrl: z.string().url().max(500).refine(value => { try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; } }), discordGuildId: z.string().regex(/^\\d{17,20}$/), representativeId: uuid, verificationNote: z.string().trim().min(20).max(1000) }).strict().parse(req.body))));
+adminRouter.post("/communities", wrap(req => verifyCommunity(actor(req), z.object({ name: z.string().trim().min(1).max(120), officialUrl: z.string().url().max(500).refine(value => { try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; } }), discordGuildId: z.string().regex(/^[0-9]{17,20}$/), representativeId: uuid, verificationNote: z.string().trim().min(20).max(1000) }).strict().parse(req.body))));
 adminRouter.post("/communities/:communityId/revoke", wrap(req => revokeCommunity(actor(req), uuid.parse(req.params.communityId), z.object({ reason: z.string().trim().min(10).max(1000) }).strict().parse(req.body).reason)));
 adminRouter.post("/workspaces/:projectId/provision", wrap(req => {
   const { founderId, verificationNote } = z.object({ founderId: uuid, verificationNote: z.string().trim().min(20).max(1000) }).strict().parse(req.body);
