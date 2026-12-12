@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireActiveAccount, requireAdminAuth, requireUserAuth } from "../middleware/auth.js";
 import { CollabError, provisionWorkspace, listWorkspaces, readWorkspace, initializePools, changeMember, propose, decide } from "../services/collabs/workspace.service.js";
 import { env } from "../config/env.js";
+import { verifyCommunity, revokeCommunity, directory, partnerInbox, acceptProposal } from "../services/collabs/community.service.js";
 
 const router = Router();
 const adminRouter = Router();
@@ -12,8 +13,7 @@ const amount = z.number().int().min(0).max(1000000);
 const amounts = z.object({ gtd: amount, fcfs: amount }).strict().refine(v => v.gtd + v.fcfs > 0);
 const proposal = z.object({
   requestId: uuid,
-  communityName: z.string().trim().min(1).max(120),
-  communityUrl: z.string().url().max(500).refine(value => { try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; } }),
+  communityId: uuid,
   gtd: amount, fcfs: amount,
 }).strict().refine(v => v.gtd + v.fcfs > 0);
 function enabled(_req: Request, res: Response, next: NextFunction) {
@@ -33,6 +33,12 @@ const wrap = (handler: (req: Request) => Promise<unknown>) => async (req: Reques
   }
 };
 router.use(enabled, requireUserAuth, requireActiveAccount);
+router.get("/communities", wrap(req => directory(z.string().trim().max(120).parse(req.query.q ?? ""))));
+router.get("/partner/inbox", wrap(req => partnerInbox(actor(req))));
+router.post("/partner/:projectId/:agreementId/accept", wrap(req => {
+  const { termsHash } = z.object({ termsHash: z.string().regex(/^[0-9a-f]{64}$/) }).strict().parse(req.body);
+  return acceptProposal(actor(req), uuid.parse(req.params.projectId), uuid.parse(req.params.agreementId), termsHash);
+}));
 router.get("/workspaces", wrap(req => listWorkspaces(actor(req))));
 router.get("/workspaces/:projectId", wrap(req => readWorkspace(uuid.parse(req.params.projectId), actor(req))));
 router.post("/workspaces/:projectId/budget", wrap(req => {
@@ -50,6 +56,8 @@ router.post("/workspaces/:projectId/proposals/:agreementId/decision", wrap(req =
   return decide(uuid.parse(req.params.projectId), uuid.parse(req.params.agreementId), actor(req), decision);
 }));
 adminRouter.use(enabled, requireAdminAuth);
+adminRouter.post("/communities", wrap(req => verifyCommunity(actor(req), z.object({ name: z.string().trim().min(1).max(120), officialUrl: z.string().url().max(500).refine(value => { try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; } }), discordGuildId: z.string().regex(/^\\d{17,20}$/), representativeId: uuid, verificationNote: z.string().trim().min(20).max(1000) }).strict().parse(req.body))));
+adminRouter.post("/communities/:communityId/revoke", wrap(req => revokeCommunity(actor(req), uuid.parse(req.params.communityId), z.object({ reason: z.string().trim().min(10).max(1000) }).strict().parse(req.body).reason)));
 adminRouter.post("/workspaces/:projectId/provision", wrap(req => {
   const { founderId, verificationNote } = z.object({ founderId: uuid, verificationNote: z.string().trim().min(20).max(1000) }).strict().parse(req.body);
   return provisionWorkspace(uuid.parse(req.params.projectId), founderId, actor(req), verificationNote);

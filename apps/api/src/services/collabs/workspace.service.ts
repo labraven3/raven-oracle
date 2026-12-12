@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { applyAllocationAction } from "./allocation-policy.js";
+import { collabTermsHash, independentPartner } from "./partner-policy.js";
 
 type Tx = Prisma.TransactionClient;
 type Role = "FOUNDER" | "CM" | "AUDITOR";
@@ -12,13 +13,13 @@ function fail(status: number, code: string): never { throw new CollabError(statu
 
 // One lock order for every write, including membership changes and reservations.
 // Postgres READ COMMITTED re-reads the current state after the lock is acquired.
-async function lockProject(tx: Tx, projectId: string) {
+export async function lockProject(tx: Tx, projectId: string) {
   const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Project" WHERE "id" = ${projectId}::uuid FOR UPDATE`;
   if (!rows.length) fail(404, "PROJECT_NOT_FOUND");
   const project = await tx.project.findUnique({ where: { id: projectId }, select: { status: true, category: true, deletedAt: true } });
   if (!project || project.deletedAt || project.status !== "APPROVED" || project.category !== "NFT") fail(409, "PROJECT_NOT_ELIGIBLE");
 }
-async function activeUser(tx: Tx, userId: string) {
+export async function activeUser(tx: Tx, userId: string) {
   const user = await tx.user.findUnique({ where: { id: userId }, select: { id: true, role: true, status: true, deletedAt: true } });
   if (!user || user.deletedAt || user.status !== "ACTIVE") fail(403, "ACCOUNT_NOT_ACTIVE");
   return user;
@@ -56,7 +57,7 @@ export async function readWorkspace(projectId: string, userId: string) {
     const member = await membership(tx, projectId, userId, ["FOUNDER", "CM", "AUDITOR"]);
     const [pools, agreements, members] = await Promise.all([
       tx.collabPool.findMany({ where: { projectId }, orderBy: { tier: "asc" } }),
-      tx.collabAgreement.findMany({ where: { projectId }, orderBy: { createdAt: "desc" }, take: 100, include: { events: { orderBy: { createdAt: "asc" } } } }),
+      tx.collabAgreement.findMany({ where: { projectId }, orderBy: { createdAt: "desc" }, take: 100, include: { events: { orderBy: { createdAt: "asc" } }, acceptance: { select: { acceptedAt: true, termsHash: true } }, community: { select: { revokedAt: true } } } }),
       member.role === "FOUNDER" ? tx.collabMembership.findMany({ where: { projectId }, select: { userId: true, role: true, createdAt: true } }) : Promise.resolve([]),
     ]);
     return { role: member.role, pools, agreements, members };
@@ -83,6 +84,7 @@ export async function changeMember(projectId: string, actorId: string, userId: s
     if (existing?.role === "FOUNDER") fail(403, "FOUNDER_ROLE_LOCKED");
     if (role) {
       await activeUser(tx, userId);
+      if (await tx.collabAgreement.findFirst({ where: { projectId, state: { not: "CANCELLED" }, community: { representativeId: userId } }, select: { id: true } })) fail(409, "PARTNER_PROJECT_ROLE_CONFLICT");
       await tx.collabMembership.upsert({ where: key, create: { projectId, userId, role }, update: { role } });
     } else if (existing) {
       await tx.collabMembership.delete({ where: key });
@@ -92,17 +94,37 @@ export async function changeMember(projectId: string, actorId: string, userId: s
   });
 }
 
-type Proposal = { requestId: string; communityName: string; communityUrl: string; gtd: number; fcfs: number };
+// All agreement paths acquire the project lock before the community lock.
+export async function lockCommunity(tx: Tx, communityId: string) {
+  const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "CollabCommunity" WHERE "id" = ${communityId}::uuid FOR UPDATE`;
+  if (!rows.length) fail(404, "COMMUNITY_NOT_FOUND");
+  const community = await tx.collabCommunity.findUnique({ where: { id: communityId } });
+  if (!community || community.revokedAt) fail(409, "COMMUNITY_NOT_VERIFIED");
+  await activeUser(tx, community.representativeId);
+  const social = await tx.socialAccount.findFirst({ where: { userId: community.representativeId, provider: "DISCORD", providerAccountId: community.representativeDiscordId, isActive: true, disconnectedAt: null } });
+  if (!social) fail(409, "COMMUNITY_REPRESENTATIVE_DISCONNECTED");
+  return community;
+}
+export async function ensureIndependentPartner(tx: Tx, projectId: string, proposerId: string, representativeId: string) {
+  const member = await tx.collabMembership.findUnique({ where: { projectId_userId: { projectId, userId: representativeId } } });
+  if (!independentPartner(proposerId, representativeId, Boolean(member))) fail(409, "PARTNER_PROJECT_ROLE_CONFLICT");
+}
+
+type Proposal = { requestId: string; communityId: string; gtd: number; fcfs: number };
 export async function propose(projectId: string, actorId: string, input: Proposal) {
   return prisma.$transaction(async tx => {
     await lockProject(tx, projectId);
     await membership(tx, projectId, actorId, ["FOUNDER", "CM"]);
     const old = await tx.collabAgreement.findUnique({ where: { projectId_requestId: { projectId, requestId: input.requestId } } });
     if (old) {
-      if (old.proposedById !== actorId || old.communityName !== input.communityName || old.communityUrl !== input.communityUrl || old.gtd !== input.gtd || old.fcfs !== input.fcfs) fail(409, "REQUEST_ID_CONFLICT");
+      if (old.proposedById !== actorId || old.communityId !== input.communityId || old.gtd !== input.gtd || old.fcfs !== input.fcfs) fail(409, "REQUEST_ID_CONFLICT");
       return old;
     }
-    return tx.collabAgreement.create({ data: { projectId, proposedById: actorId, ...input } });
+    const community = await lockCommunity(tx, input.communityId);
+    await ensureIndependentPartner(tx, projectId, actorId, community.representativeId);
+    const created = await tx.collabAgreement.create({ data: { projectId, proposedById: actorId, ...input, communityName: community.name, communityUrl: community.officialUrl } });
+    await audit(tx, projectId, actorId, "Verified community collaboration proposed", { agreementId: created.id, communityId: community.id, termsHash: collabTermsHash(created) });
+    return created;
   });
 }
 
@@ -112,10 +134,17 @@ export async function decide(projectId: string, agreementId: string, actorId: st
     await membership(tx, projectId, actorId, ["FOUNDER"]);
     const agreement = await tx.collabAgreement.findFirst({ where: { id: agreementId, projectId } });
     if (!agreement) fail(404, "AGREEMENT_NOT_FOUND");
-    if (decision === "RESERVE" && agreement.state === "RESERVED") return agreement;
+    if (decision === "RESERVE") {
+      if (!agreement.communityId) fail(409, "VERIFIED_COMMUNITY_REQUIRED");
+      const community = await lockCommunity(tx, agreement.communityId);
+      await ensureIndependentPartner(tx, projectId, agreement.proposedById, community.representativeId);
+      const acceptance = await tx.collabAcceptance.findUnique({ where: { agreementId } });
+      if (!acceptance || acceptance.acceptedById !== community.representativeId || acceptance.termsHash !== collabTermsHash(agreement)) fail(409, "PARTNER_ACCEPTANCE_REQUIRED");
+      if (agreement.state === "RESERVED") return agreement;
+    }
     if (decision === "CANCEL" && agreement.state === "CANCELLED") return agreement;
     if (agreement.state === "CANCELLED") fail(409, "AGREEMENT_CANCELLED");
-    // These are internal budget reservations, not partner acceptance or grants.
+    // Reservation requires independent acceptance; it still does not grant mint rights.
     if (decision === "RESERVE" || agreement.state === "RESERVED") {
       const action = decision === "RESERVE" ? "RESERVE" : "RELEASE";
       const quantities: Array<[Tier, number]> = [["GTD", agreement.gtd], ["FCFS", agreement.fcfs]];

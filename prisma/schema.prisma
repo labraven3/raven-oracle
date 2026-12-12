@@ -212,6 +212,8 @@ model User {
   authAuditLogs AuthAuditLog[]
   collabMemberships CollabMembership[]
   collabProposals CollabAgreement[] @relation("CollabProposer")
+  verifiedCollabCommunities CollabCommunity[] @relation("CollabRepresentative")
+  collabAcceptances CollabAcceptance[]
   @@index([status])
   @@index([createdAt])
 }
@@ -636,6 +638,9 @@ model CollabAgreement {
   requestId String @db.Uuid
   communityName String
   communityUrl String
+  communityId String? @db.Uuid
+  community CollabCommunity? @relation(fields: [communityId], references: [id], onDelete: Restrict)
+  acceptance CollabAcceptance?
   gtd Int
   fcfs Int
   state CollabState @default(PROPOSED)
@@ -646,6 +651,7 @@ model CollabAgreement {
   events CollabLedgerEvent[]
   @@unique([projectId, requestId])
   @@index([projectId, state])
+  @@index([communityId, state])
 }
 model CollabLedgerEvent {
   id String @id @default(uuid()) @db.Uuid
@@ -657,4 +663,26 @@ model CollabLedgerEvent {
   createdAt DateTime @default(now())
   agreement CollabAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
   @@unique([agreementId, tier, action])
+}
+
+model CollabCommunity {
+  id String @id @default(uuid()) @db.Uuid
+  name String
+  officialUrl String
+  discordGuildId String @unique
+  representativeId String @db.Uuid
+  representativeDiscordId String
+  verifiedAt DateTime @default(now())
+  revokedAt DateTime?
+  representative User @relation("CollabRepresentative", fields: [representativeId], references: [id], onDelete: Restrict)
+  agreements CollabAgreement[]
+  @@index([representativeId])
+}
+model CollabAcceptance {
+  agreementId String @id @db.Uuid
+  acceptedById String @db.Uuid
+  termsHash String
+  acceptedAt DateTime @default(now())
+  agreement CollabAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  acceptedBy User @relation(fields: [acceptedById], references: [id], onDelete: Restrict)
 }
