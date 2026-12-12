@@ -25,6 +25,7 @@ import chainsRouter from "../routes/chains.js";
 import rafflesRouter from "../routes/raffles.js";
 import publicRafflesRouter from "../routes/public-raffles.js";
 import homeRouter from "../routes/home.js";
+import collabRouter, { adminCollabRouter } from "../routes/collabs.js";
 import raffleEntriesRouter from "../routes/raffle-entries.js";
 import raffleTasksRouter from "../routes/raffle-tasks.js";
 import raffleWinnersRouter from "../routes/raffle-winners.js";
@@ -67,6 +68,8 @@ export function createApp() {
   app.use("/api/auth/telegram", telegramAuthRouter);
   app.use("/api/wallets", walletsRouter);
   app.use("/api/home", homeRouter);
+  app.use("/api/collabs", collabRouter);
+  app.use("/api/admin/collabs", adminCollabRouter);
   app.use("/api/projects/discovery", projectCatalogGuard, projectDiscoveryRouter);
   app.use("/api/projects/onboarding", projectCatalogGuard, projectOnboardingRouter);
   app.use("/api/raffles", raffleMutationGuard, raffleXVerifyRouter);

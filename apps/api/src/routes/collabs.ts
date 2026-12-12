@@ -1,0 +1,58 @@
+import { Router } from "express";
+import type { Request, Response, NextFunction } from "express";
+import { z } from "zod";
+import { requireActiveAccount, requireAdminAuth, requireUserAuth } from "../middleware/auth.js";
+import { CollabError, provisionWorkspace, listWorkspaces, readWorkspace, initializePools, changeMember, propose, decide } from "../services/collabs/workspace.service.js";
+import { env } from "../config/env.js";
+
+const router = Router();
+const adminRouter = Router();
+const uuid = z.string().uuid();
+const amount = z.number().int().min(0).max(1000000);
+const amounts = z.object({ gtd: amount, fcfs: amount }).strict().refine(v => v.gtd + v.fcfs > 0);
+const proposal = z.object({
+  requestId: uuid,
+  communityName: z.string().trim().min(1).max(120),
+  communityUrl: z.string().url().max(500).refine(value => { try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; } }),
+  gtd: amount, fcfs: amount,
+}).strict().refine(v => v.gtd + v.fcfs > 0);
+function enabled(_req: Request, res: Response, next: NextFunction) {
+  if (env.COLLAB_PLANNING_ENABLED !== "true") return res.status(404).json({ success: false, code: "COLLAB_NOT_AVAILABLE" });
+  next();
+}
+function actor(req: Request): string {
+  if (!req.userId) throw new CollabError(401, "AUTH_REQUIRED");
+  return uuid.parse(req.userId);
+}
+const wrap = (handler: (req: Request) => Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => {
+  try { res.json({ success: true, data: await handler(req) }); }
+  catch (error) {
+    if (error instanceof CollabError) { res.status(error.status).json({ success: false, code: error.code }); return; }
+    if (error instanceof z.ZodError) { res.status(400).json({ success: false, code: "INVALID_INPUT" }); return; }
+    next(error);
+  }
+};
+router.use(enabled, requireUserAuth, requireActiveAccount);
+router.get("/workspaces", wrap(req => listWorkspaces(actor(req))));
+router.get("/workspaces/:projectId", wrap(req => readWorkspace(uuid.parse(req.params.projectId), actor(req))));
+router.post("/workspaces/:projectId/budget", wrap(req => {
+  const { gtd, fcfs } = amounts.parse(req.body);
+  return initializePools(uuid.parse(req.params.projectId), actor(req), gtd, fcfs);
+}));
+router.post("/workspaces/:projectId/members", wrap(req => {
+  const data = z.object({ userId: uuid, role: z.enum(["CM", "AUDITOR"]) }).strict().parse(req.body);
+  return changeMember(uuid.parse(req.params.projectId), actor(req), data.userId, data.role);
+}));
+router.delete("/workspaces/:projectId/members/:userId", wrap(req => changeMember(uuid.parse(req.params.projectId), actor(req), uuid.parse(req.params.userId), null)));
+router.post("/workspaces/:projectId/proposals", wrap(req => propose(uuid.parse(req.params.projectId), actor(req), proposal.parse(req.body))));
+router.post("/workspaces/:projectId/proposals/:agreementId/decision", wrap(req => {
+  const { decision } = z.object({ decision: z.enum(["RESERVE", "CANCEL"]) }).strict().parse(req.body);
+  return decide(uuid.parse(req.params.projectId), uuid.parse(req.params.agreementId), actor(req), decision);
+}));
+adminRouter.use(enabled, requireAdminAuth);
+adminRouter.post("/workspaces/:projectId/provision", wrap(req => {
+  const { founderId, verificationNote } = z.object({ founderId: uuid, verificationNote: z.string().trim().min(20).max(1000) }).strict().parse(req.body);
+  return provisionWorkspace(uuid.parse(req.params.projectId), founderId, actor(req), verificationNote);
+}));
+export { adminRouter as adminCollabRouter };
+export default router;

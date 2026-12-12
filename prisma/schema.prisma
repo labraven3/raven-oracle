@@ -210,6 +210,8 @@ model User {
   auditLogs AuditLog[] @relation("AuditActor")
   raffleTaskVerifications RaffleTaskVerification[]
   authAuditLogs AuthAuditLog[]
+  collabMemberships CollabMembership[]
+  collabProposals CollabAgreement[] @relation("CollabProposer")
   @@index([status])
   @@index([createdAt])
 }
@@ -278,6 +280,7 @@ model Project {
   submittedBy User? @relation("ProjectSubmitter", fields: [submittedByUserId], references: [id], onDelete: SetNull)
   approvedBy User? @relation("ProjectApprover", fields: [approvedByUserId], references: [id], onDelete: SetNull)
   ratings ProjectRating[]
+  collabWorkspace CollabWorkspace?
   raffles Raffle[]
   alphaSubmissions AlphaSubmission[]
   chatChannels ChatChannel[]
@@ -577,4 +580,81 @@ model AuthAuditLog {
   @@index([event])
   @@index([createdAt])
   @@index([userId, event])
+}
+
+
+// Protected collaboration planning; independent of legacy raffle ownership.
+enum CollabRole {
+  FOUNDER
+  CM
+  AUDITOR
+}
+enum CollabTier {
+  GTD
+  FCFS
+}
+enum CollabState {
+  PROPOSED
+  RESERVED
+  CANCELLED
+}
+enum CollabLedgerAction {
+  RESERVE
+  RELEASE
+}
+model CollabWorkspace {
+  projectId String @id @db.Uuid
+  createdAt DateTime @default(now())
+  project Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  members CollabMembership[]
+  pools CollabPool[]
+  agreements CollabAgreement[]
+}
+model CollabMembership {
+  projectId String @db.Uuid
+  userId String @db.Uuid
+  role CollabRole
+  createdAt DateTime @default(now())
+  workspace CollabWorkspace @relation(fields: [projectId], references: [projectId], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@id([projectId, userId])
+  @@index([userId])
+}
+model CollabPool {
+  projectId String @db.Uuid
+  tier CollabTier
+  total Int
+  reserved Int @default(0)
+  distributed Int @default(0)
+  workspace CollabWorkspace @relation(fields: [projectId], references: [projectId], onDelete: Restrict)
+  @@id([projectId, tier])
+}
+model CollabAgreement {
+  id String @id @default(uuid()) @db.Uuid
+  projectId String @db.Uuid
+  proposedById String @db.Uuid
+  requestId String @db.Uuid
+  communityName String
+  communityUrl String
+  gtd Int
+  fcfs Int
+  state CollabState @default(PROPOSED)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workspace CollabWorkspace @relation(fields: [projectId], references: [projectId], onDelete: Restrict)
+  proposedBy User @relation("CollabProposer", fields: [proposedById], references: [id], onDelete: Restrict)
+  events CollabLedgerEvent[]
+  @@unique([projectId, requestId])
+  @@index([projectId, state])
+}
+model CollabLedgerEvent {
+  id String @id @default(uuid()) @db.Uuid
+  agreementId String @db.Uuid
+  tier CollabTier
+  action CollabLedgerAction
+  count Int
+  actorUserId String @db.Uuid
+  createdAt DateTime @default(now())
+  agreement CollabAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  @@unique([agreementId, tier, action])
 }

@@ -39,3 +39,21 @@ The pure policy in apps/api/src/services/collabs/allocation-policy.ts validates 
 
 ## Build and release gate
 Follow docs/GOLDEN_RULES.md. Run existing CI, typecheck and build, plus policy tests (from apps/api: npx tsx --test src/services/collabs/allocation-policy.test.ts). Verify both themes and mobile/desktop manually. Do not deploy or describe Collabs as live until the transactional API, authorization, persistence, tests, audit and mint handoff are complete.
+
+
+## Implemented planning slice (phase 2)
+The additive Prisma migration and feature-gated API implement admin-verified founder provisioning, project-scoped membership, immutable starting budgets, proposal-only CM access, founder reservation/cancellation, and transactional per-tier ledger events. All writes lock the project row first. Proposal request IDs are idempotent and immutable; repeated reservations/cancellations do not reapply ledger events. The API never accepts an actor role from the caller. The SQL migration protects ledger events from UPDATE/DELETE, not from privileged database administrators. The API is disabled unless COLLAB_PLANNING_ENABLED=true. Enable only in staging after applying the migration and testing.
+
+These are internal planning reservations, not partner-accepted allocations. Community verification and partner acceptance are NOT implemented. No endpoint can allocate a wallet, publish a protected raffle or settle winners. Distribution is intentionally unavailable until those requirements and legacy-path guards are enforced. Existing raffles remain independent. The initial budget cannot be resized and founder transfer is not exposed; audited amendment and recovery processes need a separate design. Project/user hard deletion is restricted where new foreign keys reference them; verify administrative deletion and privacy workflows before release.
+
+Routes (all user routes require an active account):
+- POST /api/admin/collabs/workspaces/:projectId/provision — full active ADMIN, founderId and independently verified evidence note (manual review).
+- GET /api/collabs/workspaces — caller memberships.
+- GET /api/collabs/workspaces/:projectId — member-only snapshot.
+- POST .../:projectId/budget — founder initializes gtd/fcfs once.
+- POST .../:projectId/members — founder grants CM/AUDITOR using userId.
+- DELETE .../:projectId/members/:userId — founder revokes non-founder.
+- POST .../:projectId/proposals — CM/founder submits requestId, communityName, communityUrl, gtd, fcfs.
+- POST .../:projectId/proposals/:agreementId/decision — founder RESERVE or CANCEL.
+
+Before release: run PostgreSQL integration tests for concurrency, transaction rollback across tiers, revoked/cross-project roles, replays, invalid requests, admin provisioning and legacy regression. The CI policy tests are not a substitute for integration tests.
