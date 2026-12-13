@@ -200,6 +200,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
     const {buildDrawEvidence}=await import("./draw-evidence.service.js");
     const {settleProtectedCampaign}=await import("./settlement.service.js");
     const {checkMintProof}=await import("./mint-manifest-policy.js");
+    const {expireMissingSnapshot}=await import("./recovery.service.js");
     const {publicKey:witnessPublic,privateKey:witnessPrivate}=generateKeyPairSync("ed25519");
     const witnessKey=witnessPublic.export({format:"der",type:"spki"}).subarray(-32).toString("hex");
     Object.assign(env,{COLLAB_PLANNING_ENABLED:"true",COLLAB_SNAPSHOT_ENABLED:"true",COLLAB_EVIDENCE_ENABLED:"true",COLLAB_SETTLEMENT_ENABLED:"true",COLLAB_AUTO_APPROVAL_ENABLED:"true",COLLAB_WITNESS_URL:"https://witness.example.test/receipt",COLLAB_WITNESS_PUBLIC_KEY:witnessKey});
@@ -240,6 +241,10 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await decide(project.id,liveAgreement.id,founder.id,"RESERVE",true);
     assert.equal((await prisma.collabAgreement.findUniqueOrThrow({where:{id:liveAgreement.id}})).state,"RESERVED");
     assert.ok((await prisma.collabLedgerEvent.findMany({where:{agreementId:liveAgreement.id,action:"RESERVE"}})).every(x=>x.actorUserId===null));
+    const liveCampaign=await prisma.protectedCollabCampaign.findUniqueOrThrow({where:{agreementId:liveAgreement.id}});
+    await assert.rejects(expireMissingSnapshot(liveCampaign.id),/RECOVERY_DISABLED/);
+    Object.assign(env,{COLLAB_RECOVERY_ENABLED:"true"});
+    await assert.rejects(expireMissingSnapshot(liveCampaign.id),/SNAPSHOT_DEADLINE_NOT_PASSED/);
     await decide(project.id,liveAgreement.id,founder.id,"CANCEL");
     await closeOffer(project.id,founder.id,liveOffer.id);
 
@@ -282,7 +287,30 @@ test("protected campaign transaction, partner approval, registration and rollbac
     const other={userId:outsider.id,discordId:"123456789012345682",wallet:otherWallet};
     const first=await historicalFixture("00000000-0000-4000-8000-000000000001",2,0,[person]);
     const later=await historicalFixture("00000000-0000-4000-8000-000000000002",0,2,[person,other]);
+    // Earlier closed campaign with no snapshot: it must not permanently block valid draws.
+    const missing=await propose(project.id,founder.id,{requestId:randomUUID(),communityId:community.id,gtd:3,fcfs:2});
+    await acceptProposal(partner.id,project.id,missing.id,collabTermsHash(missing));
+    const missingClose=new Date(QUICKNET.genesisMs+(round-1)*QUICKNET.periodMs-1800000-3000);
+    const missingOpen=new Date(missingClose.getTime()-72*3600000);
+    const expired=await prisma.$transaction(async tx=>{
+      await tx.collabAgreement.update({where:{id:missing.id},data:{state:"RESERVED"}});
+      for(const [tier,count] of [["GTD",3],["FCFS",2]] as const){
+        await tx.collabPool.update({where:{projectId_tier:{projectId:project.id,tier}},data:{reserved:{increment:count}}});
+        await tx.collabLedgerEvent.create({data:{agreementId:missing.id,tier,action:"RESERVE",count,actorUserId:fixtureFounderId}});
+      }
+      return tx.protectedCollabCampaign.create({data:{agreementId:missing.id,termsHash:collabTermsHash(missing),policyVersion:"raven-protected-v1",opensAt:missingOpen,closesAt:missingClose,createdAt:missingOpen}});
+    });
+    await assert.rejects(expireMissingSnapshot(first.campaignId),/DRAW_RECORD_EXISTS/);
     await buildDrawEvidence(first.campaignId);
+    await assert.rejects(settleProtectedCampaign(first.campaignId),/EARLIER_CAMPAIGN_UNSETTLED/);
+    const recovered=await expireMissingSnapshot(expired.id);
+    assert.equal(recovered.releasedGtd,3);assert.equal(recovered.releasedFcfs,2);
+    assert.deepEqual(await expireMissingSnapshot(expired.id),recovered);
+    assert.equal((await readPublicDrawReceipt(expired.id)).stage,"EXPIRED_NO_SNAPSHOT");
+    assert.equal(await prisma.collabLedgerEvent.count({where:{agreementId:missing.id,action:"RELEASE"}}),2);
+    assert.equal(await prisma.protectedCollabAward.count({where:{campaignId:expired.id}}),0);
+    await assert.rejects(prisma.protectedCampaignRecovery.delete({where:{campaignId:expired.id}}));
+    await assert.rejects(freezeProtectedSnapshot(expired.id),/CAMPAIGN_NOT_AVAILABLE/);
     await buildDrawEvidence(later.campaignId);
     await assert.rejects(settleProtectedCampaign(later.campaignId),/EARLIER_CAMPAIGN_UNSETTLED/);
     const firstSettlement=await settleProtectedCampaign(first.campaignId);

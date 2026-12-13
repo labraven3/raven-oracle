@@ -25,6 +25,6 @@ For EVM, the sealed root uses sorted-pair Keccak-256 proofs and leaves keccak256
 - Independent witness deployment, key authentication, and real full-duration staging draw.
 - Security and privacy review, access-control and load testing, browser/mobile visual QA and real Discord/EVM/Solana wallet testing.
 - Review eligibility and identity policy; collusion and multiple independently verified identities cannot be guaranteed absent.
-- Reviewed failure recovery policy: an earliest unresolved bound campaign deliberately blocks later settlement; do not hand-edit records or substitute a later beacon. Until a reviewed recovery mechanism exists, halt affected projects and keep settlement disabled for live projects.
+- Review and stage the deterministic missing-snapshot expiry worker (COLLAB_RECOVERY_ENABLED defaults false). Only a bound reservation with no snapshot, evidence, settlement or awards may expire after its immutable freeze deadline. Snapshot-present witness/beacon failures deliberately remain blocked; never hand-edit records or substitute a later beacon. Establish a separately reviewed incident procedure for these remaining cases before live distribution.
 - Compatible mint provider/contract enforcement, documented operator procedures, backup/restore and incident response.
 - CI green on exact release commit, explicit release approval, and rollback plan. Turn off worker flags first if an incident occurs; preserve all immutable records and never rewrite a draw or an allowlist. Do not roll back migrations destructively.

@@ -721,6 +721,7 @@ model ProtectedCollabCampaign {
   drawSnapshot ProtectedDrawSnapshot?
   drawEvidence ProtectedDrawEvidence?
   settlement ProtectedCollabSettlement?
+  recovery ProtectedCampaignRecovery?
   @@index([status, closesAt])
 }
 model ProtectedCollabEntry {
@@ -871,4 +872,15 @@ model CollabSealedAllowlist {
   sealedById String @db.Uuid
   sealedAt DateTime @default(now())
   workspace CollabWorkspace @relation(fields:[projectId],references:[projectId],onDelete:Restrict)
+}
+
+model ProtectedCampaignRecovery {
+  campaignId String @id @db.Uuid
+  reason String
+  freezeBy DateTime
+  beaconRound Int
+  releasedGtd Int
+  releasedFcfs Int
+  recoveredAt DateTime @default(now())
+  campaign ProtectedCollabCampaign @relation(fields:[campaignId],references:[id],onDelete:Restrict)
 }

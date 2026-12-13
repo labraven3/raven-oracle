@@ -8,6 +8,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   COLLAB_PLANNING_ENABLED: z.enum(["true", "false"]).default("false"),
   COLLAB_SNAPSHOT_ENABLED: z.enum(["true", "false"]).default("false"),
+  COLLAB_RECOVERY_ENABLED: z.enum(["true", "false"]).default("false"),
   COLLAB_EVIDENCE_ENABLED: z.enum(["true", "false"]).default("false"),
   COLLAB_SETTLEMENT_ENABLED: z.enum(["true", "false"]).default("false"),
   COLLAB_AUTO_APPROVAL_ENABLED: z.enum(["true","false"]).default("false"),
