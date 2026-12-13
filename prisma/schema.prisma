@@ -709,6 +709,7 @@ model ProtectedCollabCampaign {
   agreement CollabAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
   entries ProtectedCollabEntry[]
   drawSnapshot ProtectedDrawSnapshot?
+  drawEvidence ProtectedDrawEvidence?
   @@index([status, closesAt])
 }
 model ProtectedCollabEntry {
@@ -777,4 +778,18 @@ model CollabMintTarget {
   reviewedAt DateTime @default(now())
   workspace CollabWorkspace @relation(fields: [projectId], references: [projectId], onDelete: Restrict)
   @@unique([chain, address])
+}
+
+model ProtectedDrawEvidence {
+  campaignId String @id @db.Uuid
+  receiptHash String
+  beaconRound Int
+  beaconSignature String
+  randomness String
+  witnessKey String
+  witnessSignature String
+  witnessedAt DateTime
+  verifiedAt DateTime @default(now())
+  result Json
+  campaign ProtectedCollabCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
 }

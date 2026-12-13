@@ -25,7 +25,8 @@
     "node-xlsx": "^0.24.0",
     "pg": "^8.23.0",
     "zod": "^4.4.3",
-    "ethers": "6.16.0"
+    "ethers": "6.16.0",
+    "drand-client": "1.4.2"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
