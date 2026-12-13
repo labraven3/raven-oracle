@@ -15,6 +15,9 @@ test("protected campaign transaction, partner approval, registration and rollbac
   const { collabTermsHash } = await import("./partner-policy.js");
   const { registerProtectedInterest } = await import("./protected-campaign.service.js");
   const { issueWalletChallenge, confirmWalletProof } = await import("./wallet-proof.service.js");
+  const { freezeProtectedSnapshot, readPublicDrawReceipt } = await import("./snapshot.service.js");
+  const { walletChallengeMessage } = await import("./wallet-proof-policy.js");
+  const { env } = await import("../../config/env.js");
   const originalFetch = globalThis.fetch;
   try {
     const [admin, founder, cm, partner, participant, outsider] = await Promise.all(["admin","founder","cm","partner","participant","outsider"].map(role => prisma.user.create({data:{status:"ACTIVE",role:role==="admin"?"ADMIN":"USER"}})));
@@ -79,6 +82,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await assert.rejects(confirmWalletProof(campaign.id,outsider.id,second.id,secondSignature),/WALLET_ALREADY_ENTERED/);
     await assert.rejects(prisma.protectedWalletProof.update({where:{entryId:entry.id},data:{signature:"ff".repeat(64)}}));
     await assert.rejects(prisma.protectedCollabEntry.update({where:{id:entry.id},data:{guildJoinedAt:new Date(0)}}));
+    await assert.rejects(freezeProtectedSnapshot(campaign.id),/FREEZE_WINDOW_MISSED/);
     await decide(project.id,campaign.agreementId,founder.id,"CANCEL");
     await decide(project.id,campaign.agreementId,founder.id,"CANCEL");
     assert.equal((await prisma.protectedCollabCampaign.findUniqueOrThrow({where:{id:campaign.id}})).status,"CANCELLED");
@@ -87,6 +91,42 @@ test("protected campaign transaction, partner approval, registration and rollbac
     assert.equal(await prisma.protectedCollabEntry.count({where:{campaignId:campaign.id}}),2);
     assert.equal(await prisma.protectedWalletProof.count({where:{campaignId:campaign.id}}),1);
     assert.equal(await prisma.raffle.count({where:{projectId:project.id}}),0);
+    // Backdated fixture only: create an otherwise-consistent closed campaign
+    // in the disposable CI DB, rather than injecting a controllable clock into
+    // the production snapshot service.
+    const remaining=a.id===campaign.agreementId?b:a;
+    const closesAt=new Date(Date.now()-60000);
+    const opensAt=new Date(closesAt.getTime()-72*3600000);
+    const createdAt=new Date(closesAt.getTime()-3600000);
+    const challengeAt=new Date(createdAt.getTime()+1000);
+    const expiresAt=new Date(challengeAt.getTime()+300000);
+    const verifiedAt=new Date(challengeAt.getTime()+1000);
+    const historical=await prisma.$transaction(async tx=>{
+      await tx.collabAgreement.update({where:{id:remaining.id},data:{state:"RESERVED"}});
+      await tx.collabPool.updateMany({where:{projectId:project.id},data:{reserved:30}});
+      for(const tier of ["GTD","FCFS"] as const)await tx.collabLedgerEvent.create({data:{agreementId:remaining.id,tier,action:"RESERVE",count:30,actorUserId:founder.id}});
+      const c=await tx.protectedCollabCampaign.create({data:{agreementId:remaining.id,termsHash:collabTermsHash(remaining),policyVersion:"raven-protected-v1",opensAt,closesAt,createdAt:opensAt}});
+      const e=await tx.protectedCollabEntry.create({data:{campaignId:c.id,userId:participant.id,discordAccountId:"123456789012345680",guildJoinedAt:new Date(opensAt.getTime()-8*86400000),verifiedAt:createdAt,createdAt}});
+      const nonce="b".repeat(64);
+      const message=walletChallengeMessage({origin:new URL(env.WEB_ORIGIN).origin,campaignId:c.id,entryId:e.id,userId:participant.id,termsHash:c.termsHash,address,nonce,expiresAt});
+      const ch=await tx.protectedWalletChallenge.create({data:{entryId:e.id,address,message,nonce,createdAt:challengeAt,expiresAt}});
+      await tx.protectedWalletProof.create({data:{entryId:e.id,campaignId:c.id,challengeId:ch.id,address,signature:sign(null,Buffer.from(message),privateKey).toString("hex"),verifiedAt}});
+      await tx.protectedCollabEntry.create({data:{campaignId:c.id,userId:outsider.id,discordAccountId:"123456789012345682",guildJoinedAt:new Date(opensAt.getTime()-8*86400000),verifiedAt:createdAt,createdAt}});
+      return {campaign:c,entry:e};
+    });
+    const frozen=await freezeProtectedSnapshot(historical.campaign.id);
+    assert.equal(frozen.candidateCount,1);
+    assert.equal((await freezeProtectedSnapshot(historical.campaign.id)).receiptHash,frozen.receiptHash);
+    const receipt=await readPublicDrawReceipt(historical.campaign.id);
+    assert.equal(receipt.stage,"SNAPSHOT_FROZEN");
+    assert.equal(receipt.awardsEnabled,false);
+    assert.ok(JSON.stringify(receipt).includes(historical.entry.id));
+    for(const secret of [address,participant.id,"123456789012345680","b".repeat(64)])assert.ok(!JSON.stringify(receipt).includes(secret));
+    await assert.rejects(prisma.protectedDrawSnapshot.update({where:{campaignId:historical.campaign.id},data:{receiptHash:"0".repeat(64)}}));
+    await assert.rejects(prisma.protectedDrawSnapshot.delete({where:{campaignId:historical.campaign.id}}));
+    await decide(project.id,remaining.id,founder.id,"CANCEL");
+    assert.equal((await readPublicDrawReceipt(historical.campaign.id)).stage,"UNAVAILABLE");
+    assert.ok((await prisma.collabPool.findMany({where:{projectId:project.id}})).every(p=>p.reserved===0&&p.distributed===0));
   } finally {
     globalThis.fetch=originalFetch;
     await prisma.$disconnect();

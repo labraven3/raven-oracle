@@ -31,7 +31,7 @@ export async function freezeProtectedSnapshot(campaignId:string){
     if(rows.length>MAX_CANDIDATES)fail(409,"SNAPSHOT_CAPACITY_EXCEEDED");
     const members=await tx.collabMembership.findMany({where:{projectId:a.projectId},select:{userId:true}});
     const team=new Set(members.map(m=>m.userId));
-    const candidates=[];
+    const candidates: Array<{id:string;wallet:string}>=[];
     for(const row of rows){
       const proof=row.walletProof;
       if(!proof)continue;
