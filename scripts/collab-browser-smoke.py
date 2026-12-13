@@ -100,6 +100,8 @@ with sync_playwright() as p:
     assert receipt["stage"] == "REGISTRATION_OPEN" and not receipt["awardsEnabled"]
 
     participant, participant_page = context("participant", 390, 844)
+    visit(participant_page, "/collabs/my-registrations", "My registrations")
+    expect(participant_page.get_by_text("No matching registrations.")).to_be_visible(timeout=20000)
     visit(participant_page, "/collabs/campaigns/" + campaign, "Protected campaign")
     expect(participant_page.get_by_role("button", name="Verify Discord and register")).to_be_visible(timeout=20000)
     visit(participant_page, "/collabs/proofs/" + campaign, "Public draw receipt")

@@ -79,3 +79,20 @@ export async function registerProtectedInterest(id: string, actorId: string) {
     return entry;
   }, { maxWait: 10000, timeout: 20000 });
 }
+
+// Participant-owned historical projection. No global entries, signatures,
+// Discord account identifiers or other people's wallet data are returned.
+export async function myProtectedRegistrations(actorId:string){
+ const rows=await prisma.protectedCollabEntry.findMany({
+  where:{userId:actorId},
+  select:{id:true,verifiedAt:true,walletProof:{select:{address:true,verifiedAt:true}},award:{select:{tier:true}},campaign:{select:{id:true,opensAt:true,closesAt:true,status:true,recovery:{select:{reason:true}},agreement:{select:{projectId:true,communityName:true,mintChain:true,mintAddress:true,workspace:{select:{project:{select:{name:true,status:true,deletedAt:true,category:true}},sealedAllowlist:{select:{sealedAt:true}}}},community:{select:{revokedAt:true}}}}}}},
+  orderBy:[{verifiedAt:"desc"},{id:"desc"}],take:101
+ });
+ const now=Date.now();
+ return {truncated:rows.length>100,registrations:rows.slice(0,100).map(row=>{
+  const c=row.campaign,a=c.agreement,p=a.workspace.project;
+  const available=p.status==="APPROVED"&&p.category==="NFT"&&!p.deletedAt&&a.community!==null&&!a.community.revokedAt&&c.status!=="CANCELLED";
+  const stage=c.recovery?"EXPIRED":c.status==="CANCELLED"?"CANCELLED":c.status==="SETTLED"?(row.award?"AWARDED":"NOT_AWARDED"):!available?"REVIEW_REQUIRED":now>=c.closesAt.getTime()?"AWAITING_SETTLEMENT":row.walletProof?"WALLET_VERIFIED":"WALLET_REQUIRED";
+  return {entryId:row.id,registeredAt:row.verifiedAt,campaignId:c.id,projectId:a.projectId,projectName:p.name,communityName:a.communityName,mintChain:a.mintChain,mintAddress:a.mintAddress,closesAt:c.closesAt,stage,available,walletProof:row.walletProof,award:row.award,sealedAt:a.workspace.sealedAllowlist?.sealedAt??null,proofAvailable:Boolean(row.award&&a.workspace.sealedAllowlist&&p.status==="APPROVED"&&p.category==="NFT"&&!p.deletedAt)};
+ })};
+}

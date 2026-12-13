@@ -5,7 +5,7 @@ import { requireActiveAccount, requireAdminAuth, requireUserAuth } from "../midd
 import { CollabError, provisionWorkspace, listWorkspaces, readWorkspace, initializePools, changeMember, propose, decide } from "../services/collabs/workspace.service.js";
 import { env } from "../config/env.js";
 import { verifyCommunity, revokeCommunity, directory, partnerInbox, acceptProposal } from "../services/collabs/community.service.js";
-import { listProtectedCampaigns, protectedCampaign, registerProtectedInterest } from "../services/collabs/protected-campaign.service.js";
+import { listProtectedCampaigns, protectedCampaign, registerProtectedInterest, myProtectedRegistrations } from "../services/collabs/protected-campaign.service.js";
 
 import { issueWalletChallenge, confirmWalletProof } from "../services/collabs/wallet-proof.service.js";
 
@@ -57,6 +57,7 @@ const wrap = (handler: (req: Request) => Promise<unknown>) => async (req: Reques
 router.get("/witness/pending",enabled,wrap(()=>pendingWitnessReceipts()));
 router.get("/proofs/:campaignId", enabled, wrap(req => readPublicDrawReceipt(uuid.parse(req.params.campaignId))));
 router.use(enabled, requireUserAuth, requireActiveAccount);
+router.get("/my-registrations",wrap(req=>myProtectedRegistrations(actor(req))));
 router.get("/campaigns", wrap(() => listProtectedCampaigns()));
 router.get("/campaigns/:campaignId", wrap(req => protectedCampaign(uuid.parse(req.params.campaignId), actor(req))));
 router.post("/campaigns/:campaignId/register", wrap(req => {

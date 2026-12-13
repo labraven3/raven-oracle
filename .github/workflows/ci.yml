@@ -21,6 +21,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run typecheck
+      - run: bash -n scripts/collab-local-preview.sh
+      - run: python3 -m py_compile scripts/collab-browser-smoke.py
       - run: npx tsx --test apps/api/src/services/collabs/allocation-policy.test.ts apps/api/src/services/collabs/partner-policy.test.ts apps/api/src/services/collabs/protected-policy.test.ts apps/api/src/services/collabs/wallet-draw-policy.test.ts apps/api/src/services/collabs/snapshot-policy.test.ts apps/api/src/services/collabs/draw-evidence-policy.test.ts apps/api/src/services/collabs/settlement-policy.test.ts apps/api/src/services/collabs/mint-manifest-policy.test.ts apps/api/src/services/collabs/recovery-policy.test.ts apps/api/src/services/collabs/mint-root-policy.test.ts apps/api/src/services/collabs/intelligence-policy.test.ts apps/api/src/services/collabs/readiness-policy.test.ts
 
   collab-integration:

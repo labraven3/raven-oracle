@@ -13,7 +13,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
   const { provisionWorkspace, initializePools, changeMember, propose, decide } = await import("./workspace.service.js");
   const { verifyCommunity, acceptProposal } = await import("./community.service.js");
   const { collabTermsHash } = await import("./partner-policy.js");
-  const { registerProtectedInterest } = await import("./protected-campaign.service.js");
+  const { registerProtectedInterest,myProtectedRegistrations } = await import("./protected-campaign.service.js");
   const { issueWalletChallenge, confirmWalletProof } = await import("./wallet-proof.service.js");
   const { freezeProtectedSnapshot, readPublicDrawReceipt } = await import("./snapshot.service.js");
   const { walletChallengeMessage } = await import("./wallet-proof-policy.js");
@@ -368,6 +368,14 @@ test("protected campaign transaction, partner approval, registration and rollbac
     const seal=await sealAllowlist(project.id,founder.id);
     const manifest=await founderAllowlist(project.id,founder.id);
     assert.equal(manifest.final,true);assert.equal(manifest.onChainEnforced,false);
+    const history=await myProtectedRegistrations(participant.id);
+    const awarded=history.registrations.find(r=>r.campaignId===first.campaignId);
+    assert.equal(awarded?.stage,"AWARDED");assert.equal(awarded?.proofAvailable,true);
+    assert.equal(awarded?.walletProof?.address,evmWallet.address.toLowerCase());
+    assert.equal(history.registrations.find(r=>r.campaignId===later.campaignId)?.stage,"NOT_AWARDED");
+    assert.ok(!JSON.stringify(history).includes(otherWallet.address.toLowerCase()));
+    assert.ok(!JSON.stringify(history).includes("123456789012345680"));
+    assert.equal((await myProtectedRegistrations(founder.id)).registrations.length,0);
     const own=await myMintProof(project.id,participant.id);
     assert.ok(own.merkleRoot&&own.proof);
     assert.equal(own.merkleRoot,seal.merkleRoot);
