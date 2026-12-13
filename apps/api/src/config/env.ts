@@ -6,6 +6,7 @@ dotenv.config({ override: true });
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
+  API_BIND_HOST: z.string().min(1).optional(),
   COLLAB_PLANNING_ENABLED: z.enum(["true", "false"]).default("false"),
   COLLAB_SNAPSHOT_ENABLED: z.enum(["true", "false"]).default("false"),
   COLLAB_AI_DRAFT_ENABLED: z.enum(["true","false"]).default("false"),

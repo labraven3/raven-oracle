@@ -91,8 +91,6 @@ jobs:
       WEB_ORIGIN: http://127.0.0.1:3000
       COLLAB_PLANNING_ENABLED: "true"
       RAVEN_COLLAB_TEST_DB: disposable-browser-ci
-      RAVEN_BROWSER_FIXTURE_FILE: ${{ runner.temp }}/raven-browser-fixture.json
-      RAVEN_BROWSER_OUTPUT: ${{ runner.temp }}/raven-browser-output
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -104,6 +102,10 @@ jobs:
           python-version: "3.12"
       - run: npm ci
       - run: npx prisma migrate deploy
+      - name: Configure fixture paths
+        run: |
+          echo "RAVEN_BROWSER_FIXTURE_FILE=$RUNNER_TEMP/raven-browser-fixture.json" >> "$GITHUB_ENV"
+          echo "RAVEN_BROWSER_OUTPUT=$RUNNER_TEMP/raven-browser-output" >> "$GITHUB_ENV"
       - run: npx tsx scripts/collab-browser-fixture.ts
       - run: npm run build
       - run: pip install playwright==1.56.0
@@ -113,7 +115,7 @@ jobs:
         run: |
           npm run start:api > "$RUNNER_TEMP/raven-api.log" 2>&1 &
           api_pid=$!
-          npm run start:web -- --hostname 127.0.0.1 > "$RUNNER_TEMP/raven-web.log" 2>&1 &
+          npm run start --workspace apps/web -- --hostname 127.0.0.1 > "$RUNNER_TEMP/raven-web.log" 2>&1 &
           web_pid=$!
           trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true; rm -f "$RAVEN_BROWSER_FIXTURE_FILE"' EXIT
           for attempt in {1..60}; do
@@ -122,6 +124,11 @@ jobs:
           done
           curl -fsS http://127.0.0.1:3000/api/health >/dev/null
           python scripts/collab-browser-smoke.py
+      - name: Print local server logs if browser fails
+        if: failure()
+        run: |
+          tail -n 60 "$RUNNER_TEMP/raven-api.log" 2>/dev/null || true
+          tail -n 60 "$RUNNER_TEMP/raven-web.log" 2>/dev/null || true
       - name: Upload fixture-only screenshots
         if: always()
         uses: actions/upload-artifact@v4

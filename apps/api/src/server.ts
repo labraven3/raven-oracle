@@ -8,7 +8,7 @@ import { startDrawEvidenceWorker } from "./jobs/draw-evidence.js";
 
 const app = createApp();
 
-app.listen(env.PORT, () => {
+app.listen(env.PORT, env.API_BIND_HOST ?? "0.0.0.0", () => {
   console.log(`
 Raven Oracle API
 -------------------------
