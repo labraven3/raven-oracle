@@ -49,6 +49,34 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await assert.rejects(prepareCollabDraft(project.id,cm.id,{communityId:community.id,gtd:20,fcfs:30,ai:false}),/COLLAB_FORBIDDEN/);
     await assert.rejects(discoverCommunities(project.id,participant.id,{q:"",mode:"all",gtd:20,fcfs:30}),/COLLAB_FORBIDDEN/);
     await assert.rejects(prepareCollabDraft(project.id,founder.id,{communityId:community.id,gtd:20,fcfs:30,ai:true}),/AI_DRAFT_NOT_CONFIGURED/);
+    // A mocked provider verifies the request boundary and durable quota.
+    // No real API token, paid request, participant details or external message.
+    const previousAi={COLLAB_AI_DRAFT_ENABLED:env.COLLAB_AI_DRAFT_ENABLED,COLLAB_AI_API_KEY:env.COLLAB_AI_API_KEY,COLLAB_AI_MODEL:env.COLLAB_AI_MODEL,COLLAB_AI_DAILY_LIMIT:env.COLLAB_AI_DAILY_LIMIT};
+    try{
+      Object.assign(env,{COLLAB_AI_DRAFT_ENABLED:"true",COLLAB_AI_API_KEY:"mock-provider-token",COLLAB_AI_MODEL:"fixture-model",COLLAB_AI_DAILY_LIMIT:1});
+      let calls=0;
+      globalThis.fetch=async(input,options)=>{
+        calls++;
+        assert.equal(String(input),"https://api.openai.com/v1/responses");
+        assert.equal(options?.method,"POST");
+        const body=JSON.parse(String(options?.body));
+        assert.equal(body.store,false);
+        assert.equal(body.max_output_tokens,300);
+        assert.deepEqual(JSON.parse(body.input),{projectName:"Test",communityName:"Test guild",gtd:20,fcfs:30});
+        assert.equal(body.tools,undefined);
+        return Response.json({status:"completed",output:[{type:"message",content:[{type:"output_text",text:"Example collaboration inquiry for 20 GTD and 30 FCFS; no mint rights granted."}]}]});
+      };
+      const aiDraft=await prepareCollabDraft(project.id,founder.id,{communityId:community.id,gtd:20,fcfs:30,ai:true});
+      assert.equal(aiDraft.source,"ai");
+      await assert.rejects(prepareCollabDraft(project.id,founder.id,{communityId:community.id,gtd:20,fcfs:30,ai:true}),/AI_DAILY_LIMIT_REACHED/);
+      assert.equal(calls,1);
+      assert.equal((await prepareCollabDraft(project.id,founder.id,{communityId:community.id,gtd:20,fcfs:30,ai:false})).source,"template");
+      assert.equal(calls,1);
+    }finally{
+      Object.assign(env,previousAi);
+      globalThis.fetch=originalFetch;
+    }
+
     const create=()=>propose(project.id,cm.id,{requestId:randomUUID(),communityId:community.id,gtd:30,fcfs:30});
     const a=await create(), b=await create();
     assert.equal((await discoverCommunities(project.id,founder.id,{q:"Test",mode:"all",gtd:20,fcfs:30})).candidates.length,0);
