@@ -1,6 +1,7 @@
 import { env } from "./config/env.js";
 import { createApp } from "./lib/app.js";
 import { startAutomaticRaffleDrawWorker } from "./jobs/raffle-auto-draw.js";
+import { startProtectedSnapshotWorker } from "./jobs/protected-snapshot.js";
 
 const app = createApp();
 
@@ -12,4 +13,5 @@ Server: http://localhost:${env.PORT}
 Health: http://localhost:${env.PORT}/api/health
   `);
   startAutomaticRaffleDrawWorker();
+  startProtectedSnapshotWorker();
 });

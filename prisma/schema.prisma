@@ -705,6 +705,7 @@ model ProtectedCollabCampaign {
   createdAt DateTime @default(now())
   agreement CollabAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
   entries ProtectedCollabEntry[]
+  drawSnapshot ProtectedDrawSnapshot?
   @@index([status, closesAt])
 }
 model ProtectedCollabEntry {
@@ -747,4 +748,20 @@ model ProtectedWalletProof {
   challenge ProtectedWalletChallenge @relation(fields: [challengeId], references: [id], onDelete: Restrict)
   @@unique([campaignId, address])
   @@unique([entryId, campaignId])
+}
+
+model ProtectedDrawSnapshot {
+  campaignId String @id @db.Uuid
+  algorithmVersion String
+  snapshotHash String
+  receiptHash String
+  candidateCount Int
+  candidates Json
+  gtd Int
+  fcfs Int
+  beaconChainHash String
+  beaconRound Int
+  beaconAt DateTime
+  frozenAt DateTime
+  campaign ProtectedCollabCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
 }

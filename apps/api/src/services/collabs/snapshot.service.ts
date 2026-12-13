@@ -1,0 +1,64 @@
+import { prisma } from "../../lib/prisma.js";
+import { CollabError,lockProject,lockCommunity,ensureIndependentPartner } from "./workspace.service.js";
+import { collabTermsHash } from "./partner-policy.js";
+import { PROTECTED_POLICY,joinedBeforeCutoff,participantAllowed } from "./protected-policy.js";
+import { verifySolanaProof,walletChallengeMessage } from "./wallet-proof-policy.js";
+import { env } from "../../config/env.js";
+import { buildSnapshot,canFreeze,fixedBeaconPlan,MAX_CANDIDATES,walletCommitment,QUICKNET } from "./snapshot-policy.js";
+
+function fail(status:number,code:string):never{throw new CollabError(status,code);}
+
+// Server worker only; never accept candidate lists, timestamps, rounds or seeds
+// from a browser. No live draw or allocation settlement is enabled here.
+export async function freezeProtectedSnapshot(campaignId:string){
+  const pre=await prisma.protectedCollabCampaign.findUnique({where:{id:campaignId},select:{agreement:{select:{projectId:true}}}});
+  if(!pre)fail(404,"CAMPAIGN_NOT_AVAILABLE");
+  return prisma.$transaction(async tx=>{
+    await lockProject(tx,pre.agreement.projectId);
+    const c=await tx.protectedCollabCampaign.findUnique({where:{id:campaignId},include:{agreement:{include:{acceptance:true}},drawSnapshot:true}});
+    if(!c||c.status!=="OPEN"||c.agreement.state!=="RESERVED"||!c.agreement.communityId)fail(409,"CAMPAIGN_NOT_AVAILABLE");
+    if(c.drawSnapshot)return c.drawSnapshot;
+    const a=c.agreement;
+    const community=await lockCommunity(tx,c.agreement.communityId);
+    await ensureIndependentPartner(tx,a.projectId,a.proposedById,community.representativeId);
+    if(c.policyVersion!==PROTECTED_POLICY||a.campaignPolicy!==PROTECTED_POLICY||c.termsHash!==collabTermsHash(a)||a.acceptance?.termsHash!==c.termsHash||a.acceptance.acceptedById!==community.representativeId)fail(409,"INVALID_CAMPAIGN_TERMS");
+    if(!canFreeze(c.closesAt,new Date()))fail(409,"FREEZE_WINDOW_MISSED");
+    const rows=await tx.protectedCollabEntry.findMany({
+      where:{campaignId,walletProof:{isNot:null}},
+      include:{walletProof:{include:{challenge:true}},user:{select:{status:true,deletedAt:true,socialAccounts:{where:{provider:"DISCORD",isActive:true,disconnectedAt:null},select:{providerAccountId:true}}}}},
+      orderBy:{id:"asc"},take:MAX_CANDIDATES+1
+    });
+    if(rows.length>MAX_CANDIDATES)fail(409,"SNAPSHOT_CAPACITY_EXCEEDED");
+    const members=await tx.collabMembership.findMany({where:{projectId:a.projectId},select:{userId:true}});
+    const team=new Set(members.map(m=>m.userId));
+    const candidates=[];
+    for(const row of rows){
+      const proof=row.walletProof;
+      if(!proof)continue;
+      const ch=proof.challenge;
+      if(row.user.status!=="ACTIVE"||row.user.deletedAt||!participantAllowed(row.userId,a.proposedById,community.representativeId,team.has(row.userId)))continue;
+      if(row.user.socialAccounts.length!==1||row.user.socialAccounts[0]?.providerAccountId!==row.discordAccountId)continue;
+      if(row.verifiedAt<c.opensAt||row.verifiedAt>=c.closesAt||!joinedBeforeCutoff(row.guildJoinedAt,c.opensAt))continue;
+      if(proof.verifiedAt<row.createdAt||proof.verifiedAt>=c.closesAt||proof.verifiedAt<ch.createdAt||proof.verifiedAt>=ch.expiresAt||ch.entryId!==row.id||ch.address!==proof.address)fail(409,"INCONSISTENT_WALLET_PROOF");
+      const expected=walletChallengeMessage({origin:new URL(env.WEB_ORIGIN).origin,campaignId,entryId:row.id,userId:row.userId,termsHash:c.termsHash,address:proof.address,nonce:ch.nonce,expiresAt:ch.expiresAt});
+      if(ch.message!==expected||!verifySolanaProof(proof.address,expected,proof.signature))fail(409,"INCONSISTENT_WALLET_PROOF");
+      candidates.push({id:row.id,wallet:walletCommitment(campaignId,row.id,proof.address,ch.nonce)});
+    }
+    const frozenAt=new Date();
+    if(!canFreeze(c.closesAt,frozenAt))fail(409,"FREEZE_WINDOW_MISSED");
+    const snapshot=buildSnapshot({campaignId,termsHash:c.termsHash,closesAt:c.closesAt,frozenAt,gtd:a.gtd,fcfs:a.fcfs,candidates});
+    return tx.protectedDrawSnapshot.create({data:{campaignId,...snapshot}});
+  },{isolationLevel:"Serializable",maxWait:10000,timeout:30000});
+}
+export async function readPublicDrawReceipt(campaignId:string){
+  const c=await prisma.protectedCollabCampaign.findUnique({
+    where:{id:campaignId},
+    select:{id:true,status:true,closesAt:true,termsHash:true,drawSnapshot:true,agreement:{select:{state:true,gtd:true,fcfs:true,community:{select:{revokedAt:true}},workspace:{select:{project:{select:{status:true,deletedAt:true}}}}}}}
+  });
+  if(!c)fail(404,"CAMPAIGN_NOT_AVAILABLE");
+  const plan=fixedBeaconPlan(c.closesAt);
+  const now=new Date();
+  const blocked=c.status==="CANCELLED"||c.agreement.state!=="RESERVED"||!c.agreement.community||!!c.agreement.community.revokedAt||c.agreement.workspace.project.status!=="APPROVED"||!!c.agreement.workspace.project.deletedAt;
+  const stage=blocked?"UNAVAILABLE":c.drawSnapshot?"SNAPSHOT_FROZEN":now<c.closesAt?"REGISTRATION_OPEN":now>plan.freezeBy?"FREEZE_WINDOW_MISSED":"AWAITING_SNAPSHOT";
+  return {campaignId:c.id,stage,termsHash:c.termsHash,closesAt:c.closesAt,gtd:c.agreement.gtd,fcfs:c.agreement.fcfs,plan,beaconPublicKey:QUICKNET.publicKey,beaconScheme:QUICKNET.scheme,snapshot:c.drawSnapshot,externalAnchorVerified:false,beaconSignatureVerified:false,awardsEnabled:false};
+}

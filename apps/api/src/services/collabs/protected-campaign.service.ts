@@ -44,7 +44,7 @@ export async function protectedCampaign(id: string, actorId: string) {
   const row = await prisma.protectedCollabCampaign.findFirst({ where: { id, ...visibleWhere }, select: { ...publicSelect, entries: { where: { userId: actorId }, select: { id: true, verifiedAt: true, walletProof: {select:{address:true,verifiedAt:true}} }, take: 1 } } });
   if (!row) fail(404, "CAMPAIGN_NOT_AVAILABLE");
   const {entries,...campaign}=row;
-  return { ...campaign, entered: entries.length > 0, walletProof: entries[0]?.walletProof ?? null };
+  return { ...campaign, entered: entries.length > 0, myEntryId: entries[0]?.id ?? null, walletProof: entries[0]?.walletProof ?? null };
 }
 export async function registerProtectedInterest(id: string, actorId: string) {
   const pre = await prisma.protectedCollabCampaign.findFirst({ where: { id, ...visibleWhere, status: "OPEN" }, include: { agreement: { include: { community: true } } } });

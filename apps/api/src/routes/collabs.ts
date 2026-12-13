@@ -9,6 +9,8 @@ import { listProtectedCampaigns, protectedCampaign, registerProtectedInterest } 
 
 import { issueWalletChallenge, confirmWalletProof } from "../services/collabs/wallet-proof.service.js";
 
+import { readPublicDrawReceipt } from "../services/collabs/snapshot.service.js";
+
 const router = Router();
 const adminRouter = Router();
 const uuid = z.string().uuid();
@@ -35,6 +37,8 @@ const wrap = (handler: (req: Request) => Promise<unknown>) => async (req: Reques
     next(error);
   }
 };
+// Public receipt: pseudonymous candidate IDs and salted commitments only.
+router.get("/proofs/:campaignId", enabled, wrap(req => readPublicDrawReceipt(uuid.parse(req.params.campaignId))));
 router.use(enabled, requireUserAuth, requireActiveAccount);
 router.get("/campaigns", wrap(() => listProtectedCampaigns()));
 router.get("/campaigns/:campaignId", wrap(req => protectedCampaign(uuid.parse(req.params.campaignId), actor(req))));

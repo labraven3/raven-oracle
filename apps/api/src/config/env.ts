@@ -7,6 +7,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
   COLLAB_PLANNING_ENABLED: z.enum(["true", "false"]).default("false"),
+  COLLAB_SNAPSHOT_ENABLED: z.enum(["true", "false"]).default("false"),
   WEB_ORIGIN: z.string().url("WEB_ORIGIN must be a valid URL").default("http://localhost:3000"),
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required").optional(),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters long"),
