@@ -35,7 +35,7 @@ command -v docker >/dev/null
 env -i PATH="$PATH" HOME="$HOME" node --env-file="$config" deploy/staging/validate-env.mjs
 dc(){ env -i PATH="$PATH" HOME="$HOME" RAVEN_STAGING_ENV_FILE="$config" docker compose --project-name raven-collab-staging --env-file "$config" -f deploy/staging/compose.yml "$@"; }
 case "$action" in
-  up) dc up -d --build --wait --wait-timeout 180; echo "Staging web bound to 127.0.0.1:3300. Configure your separate HTTPS reverse proxy before OAuth." ;;
+  up) dc up -d --build --wait --wait-timeout 300; echo "Staging web bound to 127.0.0.1:3300. Configure your separate HTTPS reverse proxy before OAuth." ;;
   status) dc ps; curl -fsS http://127.0.0.1:3300/api/health; echo ;;
   stop) dc stop ;;
   preflight) dc exec -T api node deploy/staging/provider-preflight.mjs ;;
