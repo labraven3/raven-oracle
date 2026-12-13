@@ -23,6 +23,8 @@ import { inspectMintRoot } from "../services/collabs/mint-root.service.js";
 
 import { discoverCommunities,prepareCollabDraft } from "../services/collabs/intelligence.service.js";
 
+import { collabReadiness } from "../services/collabs/readiness.service.js";
+
 const router = Router();
 const adminRouter = Router();
 const uuid = z.string().uuid();
@@ -96,6 +98,8 @@ router.post("/workspaces/:projectId/proposals/:agreementId/decision", wrap(req =
   const { decision } = z.object({ decision: z.enum(["RESERVE", "CANCEL"]) }).strict().parse(req.body);
   return decide(uuid.parse(req.params.projectId), uuid.parse(req.params.agreementId), actor(req), decision);
 }));
+// The diagnostic endpoint remains available when planning is disabled.
+adminRouter.get("/readiness",requireAdminAuth,wrap(req=>collabReadiness(actor(req))));
 adminRouter.use(enabled, requireAdminAuth);
 adminRouter.post("/workspaces/:projectId/mint-target",wrap(req=>reviewMintTarget(uuid.parse(req.params.projectId),actor(req),z.object({chain:z.string().regex(/^(?:solana:mainnet|eip155:[1-9][0-9]{0,14})$/),address:z.string().trim().min(32).max(44),verificationNote:z.string().trim().min(20).max(1000)}).strict().parse(req.body))));
 adminRouter.post("/communities", wrap(req => verifyCommunity(actor(req), z.object({ name: z.string().trim().min(1).max(120), officialUrl: z.string().url().max(500).refine(value => { try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; } }), discordGuildId: z.string().regex(/^[0-9]{17,20}$/), representativeId: uuid, verificationNote: z.string().trim().min(20).max(1000) }).strict().parse(req.body))));

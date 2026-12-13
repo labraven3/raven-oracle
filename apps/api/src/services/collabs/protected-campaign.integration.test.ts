@@ -27,6 +27,12 @@ test("protected campaign transaction, partner approval, registration and rollbac
   try {
     const [admin, founder, cm, partner, participant, outsider] = await Promise.all(["admin","founder","cm","partner","participant","outsider"].map(role => prisma.user.create({data:{status:"ACTIVE",role:role==="admin"?"ADMIN":"USER"}})));
     assert.ok(admin&&founder&&cm&&partner&&participant&&outsider);
+    const {collabReadiness}=await import("./readiness.service.js");
+    await assert.rejects(collabReadiness(founder.id),/ADMIN_REQUIRED/);
+    const initialReadiness=await collabReadiness(admin.id);
+    assert.equal(initialReadiness.productionReady,false);
+    assert.equal(initialReadiness.liveServicesVerified,false);
+    assert.ok(!JSON.stringify(initialReadiness).includes("mock-ci-token"));
     const guildId="123456789012345678";
     const ids = new Map([[partner.id,"123456789012345679"],[participant.id,"123456789012345680"],[cm.id,"123456789012345681"]]);
     for(const [userId,providerAccountId] of ids) await prisma.socialAccount.create({data:{userId,provider:"DISCORD",providerAccountId}});
