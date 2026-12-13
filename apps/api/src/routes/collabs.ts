@@ -68,7 +68,7 @@ router.post("/partner/:projectId/:agreementId/accept", wrap(req => {
 }));
 router.get("/marketplace",wrap(req=>browseOffers(actor(req),z.string().trim().max(120).parse(req.query.q??""))));
 router.post("/marketplace/:offerId/apply",wrap(req=>applyOffer(actor(req),uuid.parse(req.params.offerId),z.object({communityId:uuid}).strict().parse(req.body).communityId)));
-router.post("/workspaces/:projectId/offers",wrap(req=>{const body=amounts.parse(req.body);return publishOffer(uuid.parse(req.params.projectId),actor(req),body.gtd,body.fcfs);}));
+router.post("/workspaces/:projectId/offers",wrap(req=>{const body=z.object({gtd:amount,fcfs:amount,maxAutoCampaigns:z.number().int().min(0).max(100).default(0)}).strict().refine(v=>v.gtd+v.fcfs>0).parse(req.body);return publishOffer(uuid.parse(req.params.projectId),actor(req),body.gtd,body.fcfs,body.maxAutoCampaigns);}));
 router.post("/workspaces/:projectId/offers/:offerId/close",wrap(req=>{z.object({}).strict().parse(req.body??{});return closeOffer(uuid.parse(req.params.projectId),actor(req),uuid.parse(req.params.offerId));}));
 router.get("/workspaces", wrap(req => listWorkspaces(actor(req))));
 router.get("/awards/:projectId/proof",wrap(req=>myMintProof(uuid.parse(req.params.projectId),actor(req))));

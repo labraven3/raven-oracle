@@ -2,6 +2,7 @@ import { env } from "./config/env.js";
 import { createApp } from "./lib/app.js";
 import { startAutomaticRaffleDrawWorker } from "./jobs/raffle-auto-draw.js";
 import { startProtectedSnapshotWorker } from "./jobs/protected-snapshot.js";
+import { startCollabApprovalWorker } from "./jobs/collab-auto-approval.js";
 import { startDrawEvidenceWorker } from "./jobs/draw-evidence.js";
 
 const app = createApp();
@@ -16,4 +17,5 @@ Health: http://localhost:${env.PORT}/api/health
   startAutomaticRaffleDrawWorker();
   startProtectedSnapshotWorker();
   startDrawEvidenceWorker();
+  startCollabApprovalWorker();
 });

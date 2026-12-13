@@ -21,6 +21,8 @@ test("protected campaign transaction, partner approval, registration and rollbac
   const { reviewMintTarget } = await import("./mint-target.service.js");
   const { Wallet } = await import("ethers");
   const {publishOffer,closeOffer,applyOffer,browseOffers}=await import("./marketplace.service.js");
+  const {sealAllowlist,myMintProof}=await import("./mint-manifest.service.js");
+  const {founderAllowlist}=await import("./settlement.service.js");
   const originalFetch = globalThis.fetch;
   try {
     const [admin, founder, cm, partner, participant, outsider] = await Promise.all(["admin","founder","cm","partner","participant","outsider"].map(role => prisma.user.create({data:{status:"ACTIVE",role:role==="admin"?"ADMIN":"USER"}})));
@@ -176,6 +178,20 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await decide(project.id,direct.id,founder.id,"CANCEL");
     await closeOffer(project.id,founder.id,offer.id);
     assert.ok(!(await browseOffers(partner.id,"Test")).offers.some(o=>o.id===offer.id));
+    await assert.rejects(founderAllowlist(project.id,cm.id),/FOUNDER_REQUIRED/);
+    assert.equal((await founderAllowlist(project.id,founder.id)).entries.length,0);
+    await assert.rejects(sealAllowlist(project.id,founder.id));
+    await assert.rejects(myMintProof(project.id,participant.id),/AWARD_NOT_FOUND/);
+    await assert.rejects(publishOffer(project.id,founder.id,20,30,3),/INSUFFICIENT_AVAILABLE_SPOTS/);
+    const automaticOffer=await publishOffer(project.id,founder.id,10,10,1);
+    const application=await applyOffer(partner.id,automaticOffer.id,community.id);
+    const autoAgreement=await prisma.collabAgreement.findUniqueOrThrow({where:{id:application.agreementId}});
+    await acceptProposal(partner.id,project.id,autoAgreement.id,collabTermsHash(autoAgreement));
+    await assert.rejects(decide(project.id,autoAgreement.id,founder.id,"RESERVE",true),/AUTO_APPROVAL_DISABLED/);
+    await decide(project.id,autoAgreement.id,founder.id,"RESERVE");
+    await decide(project.id,autoAgreement.id,founder.id,"CANCEL");
+    assert.equal(await prisma.protectedCollabCampaign.count({where:{agreement:{offerId:automaticOffer.id}}}),1);
+    await closeOffer(project.id,founder.id,automaticOffer.id);
 
   } finally {
     globalThis.fetch=originalFetch;

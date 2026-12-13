@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
 import { applyAllocationAction } from "./allocation-policy.js";
 import { collabTermsHash, independentPartner } from "./partner-policy.js";
@@ -136,7 +137,9 @@ export async function propose(projectId: string, actorId: string, input: Proposa
   });
 }
 
-export async function decide(projectId: string, agreementId: string, actorId: string, decision: "RESERVE" | "CANCEL") {
+export function autoApprovalEnabled(){return env.COLLAB_PLANNING_ENABLED==="true"&&env.COLLAB_SNAPSHOT_ENABLED==="true"&&env.COLLAB_EVIDENCE_ENABLED==="true"&&env.COLLAB_SETTLEMENT_ENABLED==="true"&&env.COLLAB_AUTO_APPROVAL_ENABLED==="true"&&Boolean(env.COLLAB_WITNESS_URL?.startsWith("https://")&&env.COLLAB_WITNESS_PUBLIC_KEY);}
+export async function decide(projectId: string, agreementId: string, actorId: string, decision: "RESERVE" | "CANCEL", automatic=false) {
+  if(automatic&&(!autoApprovalEnabled()||decision!=="RESERVE"))fail(503,"AUTO_APPROVAL_DISABLED");
   return prisma.$transaction(async tx => {
     await lockProject(tx, projectId);
     await membership(tx, projectId, actorId, ["FOUNDER"]);
@@ -151,6 +154,17 @@ export async function decide(projectId: string, agreementId: string, actorId: st
       if (!acceptance || acceptance.acceptedById !== community.representativeId || acceptance.termsHash !== collabTermsHash(agreement)) fail(409, "PARTNER_ACCEPTANCE_REQUIRED");
       if (agreement.state === "RESERVED") return agreement;
       if (agreement.campaignPolicy !== PROTECTED_POLICY) fail(409, "NEW_PROTECTED_TERMS_REQUIRED");
+      const offer=agreement.offerId?await tx.collabOffer.findUnique({where:{id:agreement.offerId}}):null;
+      if(automatic&&(!offer||offer.closedAt||offer.founderId!==actorId||offer.maxAutoCampaigns<=0||!agreement.mintChain||!agreement.mintAddress))fail(409,"AUTO_APPROVAL_NOT_AUTHORIZED");
+      if(offer&&offer.maxAutoCampaigns>0){
+        // Count every campaign ever created, even cancelled ones. Closing an offer stops automation.
+        const used=await tx.protectedCollabCampaign.count({where:{agreement:{offerId:offer.id}}});
+        if(used>=offer.maxAutoCampaigns)fail(409,"OFFER_CAMPAIGN_CAP_REACHED");
+      }
+      if(automatic&&offer){
+        const next=await tx.collabAgreement.findFirst({where:{offerId:offer.id,state:"PROPOSED",acceptance:{isNot:null},community:{revokedAt:null}},orderBy:[{acceptance:{acceptedAt:"asc"}},{id:"asc"}],select:{id:true}});
+        if(next?.id!==agreementId)fail(409,"EARLIER_ACCEPTED_APPLICATION_PENDING");
+      }
     }
     if (agreement.state === "SETTLED") fail(409, "AGREEMENT_SETTLED");
     if (decision === "CANCEL" && agreement.state === "RESERVED" && agreement.mintChain) {
@@ -170,13 +184,13 @@ export async function decide(projectId: string, agreementId: string, actorId: st
         if (!pool) fail(409, "BUDGET_NOT_INITIALIZED");
         let next;
         try {
-          next = applyAllocationAction({ kind: tier, total: pool.total, reserved: pool.reserved, distributed: pool.distributed }, action, count, action === "RESERVE" ? "FOUNDER" : "SYSTEM");
+          next = applyAllocationAction({ kind: tier, total: pool.total, reserved: pool.reserved, distributed: pool.distributed }, action, count, action === "RESERVE" && !automatic ? "FOUNDER" : "SYSTEM");
         } catch (error) {
           if (error instanceof Error && error.message === "INSUFFICIENT_AVAILABLE_SPOTS") fail(409, error.message);
           throw error;
         }
         await tx.collabPool.update({ where, data: { reserved: next.reserved } });
-        await tx.collabLedgerEvent.create({ data: { agreementId, tier, action, count, actorUserId: actorId } });
+        await tx.collabLedgerEvent.create({ data: { agreementId, tier, action, count, actorUserId: automatic ? null : actorId } });
       }
     }
     const state = decision === "RESERVE" ? "RESERVED" : "CANCELLED";
@@ -187,7 +201,7 @@ export async function decide(projectId: string, agreementId: string, actorId: st
     } else {
       await tx.protectedCollabCampaign.updateMany({ where: { agreementId, status: "OPEN" }, data: { status: "CANCELLED" } });
     }
-    await audit(tx, projectId, actorId, "Collaboration planning state changed", { agreementId, before: agreement.state, after: state });
+    await audit(tx, projectId, actorId, automatic?"System reserved under founder-authorized offer cap":"Collaboration planning state changed", { agreementId, before: agreement.state, after: state, execution:automatic?"SYSTEM":"FOUNDER", authorizationFounderId:actorId });
     return updated;
   }, { maxWait: 10000, timeout: 20000 });
 }

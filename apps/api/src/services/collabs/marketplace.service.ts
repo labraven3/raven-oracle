@@ -4,7 +4,8 @@ import { CollabError,lockProject,lockCommunity,ensureIndependentPartner,membersh
 import { collabTermsHash } from "./partner-policy.js";
 import { PROTECTED_POLICY } from "./protected-policy.js";
 function fail(status:number,code:string):never{throw new CollabError(status,code);}
-export async function publishOffer(projectId:string,actorId:string,gtd:number,fcfs:number){
+export async function publishOffer(projectId:string,actorId:string,gtd:number,fcfs:number,maxAutoCampaigns=0){
+  if(!Number.isSafeInteger(maxAutoCampaigns)||maxAutoCampaigns<0||maxAutoCampaigns>100)fail(400,"INVALID_AUTO_CAP");
   return prisma.$transaction(async tx=>{
     await lockProject(tx,projectId);
     await membership(tx,projectId,actorId,["FOUNDER"]);
@@ -14,9 +15,9 @@ export async function publishOffer(projectId:string,actorId:string,gtd:number,fc
     if(await tx.collabOffer.findFirst({where:{projectId,closedAt:null}}))fail(409,"OFFER_ALREADY_OPEN");
     const pools=await tx.collabPool.findMany({where:{projectId}});
     const available=(tier:string)=>{const p=pools.find(x=>x.tier===tier);return p?p.total-p.reserved-p.distributed:0;};
-    if(gtd>available("GTD")||fcfs>available("FCFS"))fail(409,"INSUFFICIENT_AVAILABLE_SPOTS");
-    const offer=await tx.collabOffer.create({data:{projectId,founderId:actorId,gtd,fcfs,mintChain:target.chain,mintAddress:target.address}});
-    await tx.auditLog.create({data:{actorUserId:actorId,action:"ADMIN_ACTION",entityType:"CollabWorkspace",entityId:projectId,summary:"Founder published direct collaboration offer",metadata:{offerId:offer.id,gtd,fcfs}}});
+    if(gtd*Math.max(1,maxAutoCampaigns)>available("GTD")||fcfs*Math.max(1,maxAutoCampaigns)>available("FCFS"))fail(409,"INSUFFICIENT_AVAILABLE_SPOTS");
+    const offer=await tx.collabOffer.create({data:{projectId,founderId:actorId,gtd,fcfs,maxAutoCampaigns,mintChain:target.chain,mintAddress:target.address}});
+    await tx.auditLog.create({data:{actorUserId:actorId,action:"ADMIN_ACTION",entityType:"CollabWorkspace",entityId:projectId,summary:"Founder published direct collaboration offer",metadata:{offerId:offer.id,gtd,fcfs,maxAutoCampaigns}}});
     return offer;
   });
 }
@@ -33,7 +34,7 @@ export async function closeOffer(projectId:string,actorId:string,offerId:string)
 }
 export async function browseOffers(actorId:string,query:string){
   const [rows,communities]=await Promise.all([
-    prisma.collabOffer.findMany({where:{closedAt:null,workspace:{project:{status:"APPROVED",category:"NFT",deletedAt:null,...(query?{name:{contains:query,mode:"insensitive"}}:{})}}},select:{id:true,projectId:true,gtd:true,fcfs:true,mintChain:true,mintAddress:true,createdAt:true,workspace:{select:{project:{select:{name:true}},pools:{select:{tier:true,total:true,reserved:true,distributed:true}}}}},orderBy:[{createdAt:"desc"},{id:"asc"}],take:100}),
+    prisma.collabOffer.findMany({where:{closedAt:null,workspace:{project:{status:"APPROVED",category:"NFT",deletedAt:null,...(query?{name:{contains:query,mode:"insensitive"}}:{})}}},select:{id:true,projectId:true,gtd:true,fcfs:true,mintChain:true,mintAddress:true,createdAt:true,maxAutoCampaigns:true,workspace:{select:{project:{select:{name:true}},pools:{select:{tier:true,total:true,reserved:true,distributed:true}}}}},orderBy:[{createdAt:"desc"},{id:"asc"}],take:100}),
     prisma.collabCommunity.findMany({where:{representativeId:actorId,revokedAt:null},select:{id:true,name:true},orderBy:{name:"asc"},take:100})
   ]);
   const offers=rows.map(({workspace,...offer})=>{

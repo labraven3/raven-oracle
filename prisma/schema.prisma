@@ -855,6 +855,7 @@ model CollabOffer {
   mintAddress String
   createdAt DateTime @default(now())
   closedAt DateTime?
+  maxAutoCampaigns Int @default(0)
   workspace CollabWorkspace @relation(fields:[projectId],references:[projectId],onDelete:Restrict)
   agreements CollabAgreement[]
   @@index([projectId,closedAt])
