@@ -19,6 +19,8 @@ import { publishOffer,closeOffer,browseOffers,applyOffer } from "../services/col
 
 import { sealAllowlist,myMintProof } from "../services/collabs/mint-manifest.service.js";
 
+import { inspectMintRoot } from "../services/collabs/mint-root.service.js";
+
 const router = Router();
 const adminRouter = Router();
 const uuid = z.string().uuid();
@@ -73,6 +75,7 @@ router.post("/workspaces/:projectId/offers/:offerId/close",wrap(req=>{z.object({
 router.get("/workspaces", wrap(req => listWorkspaces(actor(req))));
 router.get("/awards/:projectId/proof",wrap(req=>myMintProof(uuid.parse(req.params.projectId),actor(req))));
 router.post("/workspaces/:projectId/allowlist/seal",wrap(req=>{z.object({}).strict().parse(req.body??{});return sealAllowlist(uuid.parse(req.params.projectId),actor(req));}));
+router.get("/workspaces/:projectId/mint-root",wrap(req=>inspectMintRoot(uuid.parse(req.params.projectId),actor(req))));
 router.get("/workspaces/:projectId/allowlist",wrap(req=>founderAllowlist(uuid.parse(req.params.projectId),actor(req))));
 router.get("/workspaces/:projectId", wrap(req => readWorkspace(uuid.parse(req.params.projectId), actor(req))));
 router.post("/workspaces/:projectId/budget", wrap(req => {

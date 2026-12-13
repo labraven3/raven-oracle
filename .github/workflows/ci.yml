@@ -21,7 +21,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run typecheck
-      - run: npx tsx --test apps/api/src/services/collabs/allocation-policy.test.ts apps/api/src/services/collabs/partner-policy.test.ts apps/api/src/services/collabs/protected-policy.test.ts apps/api/src/services/collabs/wallet-draw-policy.test.ts apps/api/src/services/collabs/snapshot-policy.test.ts apps/api/src/services/collabs/draw-evidence-policy.test.ts apps/api/src/services/collabs/settlement-policy.test.ts apps/api/src/services/collabs/mint-manifest-policy.test.ts apps/api/src/services/collabs/recovery-policy.test.ts
+      - run: npx tsx --test apps/api/src/services/collabs/allocation-policy.test.ts apps/api/src/services/collabs/partner-policy.test.ts apps/api/src/services/collabs/protected-policy.test.ts apps/api/src/services/collabs/wallet-draw-policy.test.ts apps/api/src/services/collabs/snapshot-policy.test.ts apps/api/src/services/collabs/draw-evidence-policy.test.ts apps/api/src/services/collabs/settlement-policy.test.ts apps/api/src/services/collabs/mint-manifest-policy.test.ts apps/api/src/services/collabs/recovery-policy.test.ts apps/api/src/services/collabs/mint-root-policy.test.ts
 
   collab-integration:
     runs-on: ubuntu-latest
@@ -53,3 +53,17 @@ jobs:
       - run: npm ci
       - run: npx prisma migrate deploy
       - run: npx tsx --test apps/api/src/services/collabs/protected-campaign.integration.test.ts
+
+  mint-gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.3.6
+          cache: false
+      - name: Test reference mint gate
+        working-directory: contracts/raven-mint
+        run: forge test -vv
