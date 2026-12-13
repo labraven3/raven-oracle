@@ -884,3 +884,8 @@ model ProtectedCampaignRecovery {
   recoveredAt DateTime @default(now())
   campaign ProtectedCollabCampaign @relation(fields:[campaignId],references:[id],onDelete:Restrict)
 }
+
+model CollabAiDraftQuota {
+  day String @id
+  count Int @default(0)
+}

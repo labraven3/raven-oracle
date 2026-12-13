@@ -35,8 +35,17 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await initializePools(project.id,founder.id,50,50);
     await changeMember(project.id,founder.id,cm.id,"CM");
     const community=await verifyCommunity(admin.id,{name:"Test guild",officialUrl:"https://example.org",discordGuildId:guildId,representativeId:partner.id,verificationNote:"Independent guild fixture evidence"});
+    const {discoverCommunities,prepareCollabDraft}=await import("./intelligence.service.js");
+    const recommendation=await discoverCommunities(project.id,founder.id,{q:"Test",mode:"all",gtd:20,fcfs:30});
+    assert.equal(recommendation.fit.maxCampaigns,1);
+    assert.equal(recommendation.candidates[0]?.id,community.id);
+    assert.equal((await prepareCollabDraft(project.id,founder.id,{communityId:community.id,gtd:20,fcfs:30,ai:false})).source,"template");
+    await assert.rejects(prepareCollabDraft(project.id,cm.id,{communityId:community.id,gtd:20,fcfs:30,ai:false}),/COLLAB_FORBIDDEN/);
+    await assert.rejects(discoverCommunities(project.id,participant.id,{q:"",mode:"all",gtd:20,fcfs:30}),/COLLAB_FORBIDDEN/);
+    await assert.rejects(prepareCollabDraft(project.id,founder.id,{communityId:community.id,gtd:20,fcfs:30,ai:true}),/AI_DRAFT_NOT_CONFIGURED/);
     const create=()=>propose(project.id,cm.id,{requestId:randomUUID(),communityId:community.id,gtd:30,fcfs:30});
     const a=await create(), b=await create();
+    assert.equal((await discoverCommunities(project.id,founder.id,{q:"Test",mode:"all",gtd:20,fcfs:30})).candidates.length,0);
     await assert.rejects(decide(project.id,a.id,cm.id,"RESERVE"),/COLLAB_FORBIDDEN/);
     await assert.rejects(decide(project.id,a.id,founder.id,"RESERVE"),/PARTNER_ACCEPTANCE_REQUIRED/);
     await assert.rejects(acceptProposal(cm.id,project.id,a.id,collabTermsHash(a)),/AGREEMENT_NOT_FOUND/);
