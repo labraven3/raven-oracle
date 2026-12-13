@@ -18,6 +18,8 @@ test("protected campaign transaction, partner approval, registration and rollbac
   const { freezeProtectedSnapshot, readPublicDrawReceipt } = await import("./snapshot.service.js");
   const { walletChallengeMessage } = await import("./wallet-proof-policy.js");
   const { env } = await import("../../config/env.js");
+  const { reviewMintTarget } = await import("./mint-target.service.js");
+  const { Wallet } = await import("ethers");
   const originalFetch = globalThis.fetch;
   try {
     const [admin, founder, cm, partner, participant, outsider] = await Promise.all(["admin","founder","cm","partner","participant","outsider"].map(role => prisma.user.create({data:{status:"ACTIVE",role:role==="admin"?"ADMIN":"USER"}})));
@@ -127,6 +129,33 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await decide(project.id,remaining.id,founder.id,"CANCEL");
     assert.equal((await readPublicDrawReceipt(historical.campaign.id)).stage,"UNAVAILABLE");
     assert.ok((await prisma.collabPool.findMany({where:{projectId:project.id}})).every(p=>p.reserved===0&&p.distributed===0));
+    const evmWallet=Wallet.createRandom(), mint=Wallet.createRandom().address;
+    const target={chain:"eip155:8453",address:mint,verificationNote:"Independent test fixture mint evidence"};
+    await assert.rejects(reviewMintTarget(project.id,cm.id,target),/ADMIN_REQUIRED/);
+    const binding=await reviewMintTarget(project.id,admin.id,target);
+    assert.equal(binding.address,mint.toLowerCase());
+    await assert.rejects(reviewMintTarget(project.id,admin.id,{...target,chain:"eip155:1"}),/MINT_TARGET_LOCKED/);
+    await assert.rejects(prisma.collabMintTarget.update({where:{projectId:project.id},data:{chain:"eip155:1"}}));
+    const bound=await create();
+    assert.equal(bound.mintChain,"eip155:8453");
+    assert.equal(bound.mintAddress,mint.toLowerCase());
+    await assert.rejects(prisma.collabAgreement.update({where:{id:bound.id},data:{mintChain:"eip155:1"}}));
+    await acceptProposal(partner.id,project.id,bound.id,collabTermsHash(bound));
+    await decide(project.id,bound.id,founder.id,"RESERVE");
+    const evmCampaign=await prisma.protectedCollabCampaign.findUniqueOrThrow({where:{agreementId:bound.id}});
+    await registerProtectedInterest(evmCampaign.id,participant.id);
+    await assert.rejects(issueWalletChallenge(evmCampaign.id,participant.id,address),/INVALID_WALLET_ADDRESS_FOR_MINT_CHAIN/);
+    const evmChallenge=await issueWalletChallenge(evmCampaign.id,participant.id,evmWallet.address);
+    assert.equal(evmChallenge.address,evmWallet.address.toLowerCase());
+    assert.ok(evmChallenge.message.includes("Mint chain: eip155:8453"));
+    const evmSignature=await evmWallet.signMessage(evmChallenge.message);
+    const evmProof=await confirmWalletProof(evmCampaign.id,participant.id,evmChallenge.id,evmSignature);
+    assert.equal(evmProof.address,evmWallet.address.toLowerCase());
+    await registerProtectedInterest(evmCampaign.id,outsider.id);
+    const evmDuplicate=await issueWalletChallenge(evmCampaign.id,outsider.id,evmWallet.address.toLowerCase());
+    await assert.rejects(confirmWalletProof(evmCampaign.id,outsider.id,evmDuplicate.id,await evmWallet.signMessage(evmDuplicate.message)),/WALLET_ALREADY_ENTERED/);
+    await decide(project.id,bound.id,founder.id,"CANCEL");
+
   } finally {
     globalThis.fetch=originalFetch;
     await prisma.$disconnect();
