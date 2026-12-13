@@ -4,7 +4,7 @@ import { CollabError,lockProject,activeUser } from "./workspace.service.js";
 import { normalizeMintAddress } from "./wallet-proof-policy.js";
 
 export async function reviewMintTarget(projectId:string,adminId:string,input:{chain:string;address:string;verificationNote:string}) {
-  if(env.RAVEN_STAGING_MODE==="true"&&!["eip155:11155111","eip155:84532"].includes(input.chain))throw new CollabError(400,"STAGING_TESTNET_REQUIRED");
+  if(env.RAVEN_STAGING_MODE==="true"&&!["eip155:11155111","eip155:84532","solana:devnet"].includes(input.chain))throw new CollabError(400,"STAGING_TESTNET_REQUIRED");
   let address:string;
   try{address=normalizeMintAddress(input.chain,input.address);}catch{throw new CollabError(400,"INVALID_MINT_TARGET");}
   return prisma.$transaction(async tx=>{

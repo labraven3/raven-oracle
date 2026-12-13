@@ -52,3 +52,17 @@ test("EVM EIP-191 proof binds exact chain, target, campaign and signer",async()=
   assert.notEqual(collabTermsHash(t),collabTermsHash({...t,mintChain:base.mintChain,mintAddress:base.mintAddress}));
   assert.notEqual(collabTermsHash({...t,mintChain:base.mintChain,mintAddress:base.mintAddress}),collabTermsHash({...t,mintChain:"eip155:8453",mintAddress:base.mintAddress}));
 });
+
+test("rejects degenerate public keys and signatures; devnet signs the exact bound terms",()=>{
+ const identity=Buffer.concat([Buffer.from([1]),Buffer.alloc(31)]);
+ const address=encode(identity);
+ const invalidSignature=Buffer.concat([identity,Buffer.alloc(32)]).toString("hex");
+ assert.equal(verifySolanaProof(address,"ownership",invalidSignature),false);
+ const {publicKey,privateKey}=generateKeyPairSync("ed25519");
+ const valid=encode(publicKey.export({format:"der",type:"spki"}).subarray(-32));
+ const data={origin:"https://staging.example.test",campaignId:"c",entryId:"e",userId:"u",termsHash:"a".repeat(64),address:valid,nonce:"n",expiresAt:new Date("2026-12-16T00:00:00Z"),mintChain:"solana:devnet",mintAddress:valid};
+ const message=walletChallengeMessage(data),signature=sign(null,Buffer.from(message),privateKey).toString("hex");
+ assert.equal(normalizeProofAddress("solana:devnet",valid),valid);
+ assert.equal(verifyBoundWalletProof("solana:devnet",valid,message,signature),true);
+ assert.equal(verifyBoundWalletProof("solana:mainnet",valid,walletChallengeMessage({...data,mintChain:"solana:mainnet"}),signature),false);
+});

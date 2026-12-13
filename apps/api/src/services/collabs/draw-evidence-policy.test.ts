@@ -15,4 +15,6 @@ test("independent witness signature binds exact receipt and must predate beacon 
   const late={...payload,witnessedAt:beaconAt.toISOString()};
   assert.equal(verifyWitness(target,{...late,signature:sign(null,Buffer.from(witnessMessage(late)),privateKey).toString("hex")},key),false);
   assert.equal(verifyWitness(target,record,"0".repeat(64)),false);
+  const identity="01"+"00".repeat(31);
+  assert.equal(verifyWitness(target,{...record,signature:identity+"00".repeat(32)},identity),false);
 });

@@ -32,6 +32,8 @@ export async function myMintProof(projectId:string,userId:string){
   const rows=await tx.protectedCollabAward.findMany({where:{projectId},select:{address:true,tier:true}});
   const m=buildMintManifest(projectId,seal.chain,seal.address,rows);
   if(m.commitment!==seal.commitment||m.merkleRoot!==seal.merkleRoot||m.entries.length!==seal.entryCount)fail(409,"SEALED_ALLOWLIST_MISMATCH");
-  return {projectId,chain:seal.chain,target:seal.address,commitment:seal.commitment,merkleRoot:seal.merkleRoot,leafEncoding:m.leafEncoding,award,proof:m.proofs.find(p=>p.address===award.address)??null,onChainEnforced:false};
+  const tier=m.metaplexCore?.tiers.find(t=>t.tier===award.tier);
+  const solanaProof=tier?.entries.find(p=>p.address===award.address);
+  return {projectId,chain:seal.chain,target:seal.address,commitment:seal.commitment,merkleRoot:seal.merkleRoot,leafEncoding:m.leafEncoding,award,proof:m.proofs.find(p=>p.address===award.address)??null,metaplexCore:tier&&solanaProof?{version:m.metaplexCore!.version,tier:tier.tier,root:tier.root,leafEncoding:m.metaplexCore!.leafEncoding,proof:solanaProof}:null,onChainEnforced:false};
  });
 }

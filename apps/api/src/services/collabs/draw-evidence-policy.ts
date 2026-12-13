@@ -1,4 +1,5 @@
-import { createHash, createPublicKey, verify } from "node:crypto";
+import { createHash } from "node:crypto";
+import { verifyStrictEd25519 } from "./strict-ed25519.js";
 import { HttpCachingChain, HttpChainClient, fetchBeacon } from "drand-client";
 import { QUICKNET } from "./snapshot-policy.js";
 
@@ -12,8 +13,7 @@ export function verifyWitness(target:EvidenceTarget,r:WitnessRecord,key:string):
     if(!/^[a-f0-9]{64}$/.test(key)||!/^[a-f0-9]{128}$/.test(r.signature)||r.campaignId!==target.campaignId||r.receiptHash!==target.receiptHash||r.beaconRound!==target.beaconRound)return false;
     const time=new Date(r.witnessedAt);
     if(!Number.isFinite(time.getTime())||time.toISOString()!==r.witnessedAt||time<target.frozenAt||time.getTime()>target.beaconAt.getTime()-300000)return false;
-    const pub=createPublicKey({key:Buffer.concat([Buffer.from("302a300506032b6570032100","hex"),Buffer.from(key,"hex")]),format:"der",type:"spki"});
-    return verify(null,Buffer.from(witnessMessage(r)),pub,Buffer.from(r.signature,"hex"));
+    return verifyStrictEd25519(Buffer.from(key,"hex"),Buffer.from(witnessMessage(r)),Buffer.from(r.signature,"hex"));
   }catch{return false;}
 }
 export async function fetchVerifiedQuicknet(round:number){

@@ -1,4 +1,4 @@
-import { createPublicKey, verify } from "node:crypto";
+import { verifyStrictEd25519 } from "./strict-ed25519.js";
 import { getAddress, verifyMessage } from "ethers";
 
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -20,8 +20,7 @@ export function decodeSolanaAddress(address: string): Buffer {
 export function verifySolanaProof(address: string, message: string, signature: string): boolean {
   try {
     if (!/^[0-9a-f]{128}$/.test(signature)) return false;
-    const key = createPublicKey({key: Buffer.concat([Buffer.from("302a300506032b6570032100","hex"),decodeSolanaAddress(address)]),format:"der",type:"spki"});
-    return verify(null,Buffer.from(message,"utf8"),key,Buffer.from(signature,"hex"));
+    return verifyStrictEd25519(decodeSolanaAddress(address),Buffer.from(message,"utf8"),Buffer.from(signature,"hex"));
   } catch { return false; }
 }
 export function walletChallengeMessage(input: { origin:string; campaignId:string; entryId:string; userId:string; termsHash:string; address:string; nonce:string; expiresAt:Date; mintChain?:string|null; mintAddress?:string|null }): string {
@@ -41,7 +40,7 @@ export function walletChallengeMessage(input: { origin:string; campaignId:string
 }
 
 export function normalizeMintAddress(chain:string,address:string):string {
-  if(chain==="solana:mainnet"){decodeSolanaAddress(address);if(address==="1".repeat(32))throw new Error("INVALID_ADDRESS");return address;}
+  if(chain==="solana:mainnet"||chain==="solana:devnet"){decodeSolanaAddress(address);if(address==="1".repeat(32))throw new Error("INVALID_ADDRESS");return address;}
   if(!/^eip155:[1-9][0-9]{0,14}$/.test(chain))throw new Error("UNSUPPORTED_CHAIN");
   if(!/^0x[0-9a-fA-F]{40}$/.test(address))throw new Error("INVALID_EVM_ADDRESS");
   const normalized=getAddress(address).toLowerCase();
@@ -52,7 +51,7 @@ export function normalizeProofAddress(chain:string|null|undefined,address:string
   return normalizeMintAddress(chain??"solana:mainnet",address);
 }
 export function verifyBoundWalletProof(chain:string|null|undefined,address:string,message:string,signature:string):boolean {
-  if(!chain||chain==="solana:mainnet")return verifySolanaProof(address,message,signature);
+  if(!chain||chain==="solana:mainnet"||chain==="solana:devnet")return verifySolanaProof(address,message,signature);
   try{
     if(!/^0x[0-9a-f]{130}$/.test(signature))return false;
     return normalizeProofAddress(chain,address)===address&&verifyMessage(message,signature).toLowerCase()===address;
