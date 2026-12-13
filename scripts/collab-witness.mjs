@@ -39,11 +39,15 @@ async function observe(item){
  // Exclusive creation prevents this observer from signing a second receipt.
  await writeFile(path,JSON.stringify(record),{flag:"wx",mode:0o600});
 }
-let running=false;
-async function poll(){if(running)return;running=true;try{const rows=await readApi("/collabs/witness/pending");if(Array.isArray(rows))for(const row of rows.slice(0,100)){try{await observe(row);}catch(e){console.warn("Observation failed",e.message);}}}catch(e){console.warn("Witness poll failed",e.message);}finally{running=false;}}
+let running=false,lastPollSucceededAt=null,lastPollOk=false;
+async function poll(){if(running)return;running=true;let ok=true;try{const rows=await readApi("/collabs/witness/pending");if(!Array.isArray(rows))throw Error("Invalid witness queue");for(const row of rows.slice(0,100)){try{await observe(row);}catch(e){ok=false;console.warn("Observation failed",e.message);}}if(ok)lastPollSucceededAt=new Date().toISOString();}catch(e){ok=false;console.warn("Witness poll failed",e.message);}finally{lastPollOk=ok;running=false;}}
 createServer(async(req,res)=>{
  try{
   const url=new URL(req.url??"/","http://localhost");
+  if(req.method==="GET"&&url.pathname==="/health"){
+   const healthy=lastPollOk&&lastPollSucceededAt!==null&&Date.now()-Date.parse(lastPollSucceededAt)<60000;
+   res.writeHead(healthy?200:503,{"Content-Type":"application/json","Cache-Control":"no-store"});res.end(JSON.stringify({healthy,publicKey:keyHex,lastPollSucceededAt}));return;
+  }
   const id=url.searchParams.get("campaignId"),hash=url.searchParams.get("receiptHash");
   if(req.method!=="GET"||url.pathname!=="/receipt"||!id||!uuid.test(id)||!hash||!hex.test(hash)){res.writeHead(404);res.end();return;}
   const data=await readFile(join(dir,id.toLowerCase()+".json"),"utf8");

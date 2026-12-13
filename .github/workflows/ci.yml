@@ -21,8 +21,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run typecheck
-      - run: bash -n scripts/collab-local-preview.sh deploy/staging/staging.sh
-      - run: node --test deploy/staging/validate-env.test.mjs
+      - run: bash -n scripts/collab-local-preview.sh && bash -n deploy/staging/staging.sh
+      - run: node --test deploy/staging/validate-env.test.mjs deploy/staging/provider-preflight.test.mjs
       - run: python3 -m py_compile scripts/collab-browser-smoke.py
       - run: npx tsx --test apps/api/src/services/collabs/allocation-policy.test.ts apps/api/src/services/collabs/partner-policy.test.ts apps/api/src/services/collabs/protected-policy.test.ts apps/api/src/services/collabs/wallet-draw-policy.test.ts apps/api/src/services/collabs/snapshot-policy.test.ts apps/api/src/services/collabs/draw-evidence-policy.test.ts apps/api/src/services/collabs/settlement-policy.test.ts apps/api/src/services/collabs/mint-manifest-policy.test.ts apps/api/src/services/collabs/recovery-policy.test.ts apps/api/src/services/collabs/mint-root-policy.test.ts apps/api/src/services/collabs/intelligence-policy.test.ts apps/api/src/services/collabs/readiness-policy.test.ts
 
@@ -156,6 +156,23 @@ jobs:
           bash deploy/staging/staging.sh status
           curl -fsSI http://127.0.0.1:3300/collabs | grep -i 'x-robots-tag: noindex, nofollow'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3300/api/collabs/workspaces)" = 401
+      - name: Staging administrator and read-only provider checks
+        run: |
+          bash deploy/staging/staging.sh admin admin@example.test > "$RUNNER_TEMP/staging-admin.txt"
+          if bash deploy/staging/staging.sh admin another@example.test >/dev/null 2>&1; then echo "Duplicate bootstrap unexpectedly succeeded"; exit 1; fi
+          node --input-type=module - "$RUNNER_TEMP/staging-admin.txt" <<'NODE'
+          import {readFileSync} from "node:fs";
+          const password=readFileSync(process.argv[2],"utf8").match(/^Password: (.+)$/m)?.[1];
+          if(!password)throw Error("Admin bootstrap did not produce a password");
+          const r=await fetch("http://127.0.0.1:3300/api/auth/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:"admin@example.test",password})});
+          const login=await r.json();
+          if(!r.ok||!login.success||!login.token)throw Error("Staging admin login failed: "+r.status);
+          const res=await fetch("http://127.0.0.1:3300/api/admin/collabs/readiness",{headers:{Authorization:"Bearer "+login.token}});
+          const data=await res.json();
+          if(!res.ok||!data.success||data.data.productionReady||data.data.config.settlement)throw Error("Staging readiness check failed");
+          NODE
+          rm -f "$RUNNER_TEMP/staging-admin.txt"
+          bash deploy/staging/staging.sh preflight
       - name: Backup and restore rehearsal on disposable CI database
         run: |
           bash deploy/staging/staging.sh backup "$RUNNER_TEMP/staging.dump"

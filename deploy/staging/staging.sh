@@ -38,6 +38,7 @@ case "$action" in
   up) dc up -d --build --wait --wait-timeout 180; echo "Staging web bound to 127.0.0.1:3300. Configure your separate HTTPS reverse proxy before OAuth." ;;
   status) dc ps; curl -fsS http://127.0.0.1:3300/api/health; echo ;;
   stop) dc stop ;;
+  preflight) dc exec -T api node deploy/staging/provider-preflight.mjs ;;
   admin)
     [[ $# == 2 ]] || { echo "Usage: bash deploy/staging/staging.sh admin admin@example.org"; exit 2; }
     dc exec -T api node_modules/.bin/tsx deploy/staging/bootstrap-admin.ts "$2"
@@ -52,5 +53,5 @@ case "$action" in
     ln "$tmp" "$2"
     echo "Staging backup created at $2"
     ;;
-  *) echo "Commands: init, up, status, admin, backup, stop"; exit 2 ;;
+  *) echo "Commands: init, up, status, admin, preflight, backup, stop"; exit 2 ;;
 esac

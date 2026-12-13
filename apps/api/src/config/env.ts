@@ -47,7 +47,7 @@ export const env = parsedEnv.data;
 if(env.RAVEN_STAGING_MODE==="true"){
   const db=new URL(env.DATABASE_URL??"invalid:");
   const origin=new URL(env.WEB_ORIGIN);
-  if(db.hostname!=="db"||db.port!=="5432"||db.pathname!=="/raven_collab_staging"||db.username!=="raven_staging"||origin.protocol!=="https:"||origin.origin!==env.WEB_ORIGIN||["ravenoracle.xyz","www.ravenoracle.xyz"].includes(origin.hostname)||env.COLLAB_AI_DRAFT_ENABLED==="true"){
+  if(db.hostname!=="db"||db.port!=="5432"||db.pathname!=="/raven_collab_staging"||db.username!=="raven_staging"||origin.protocol!=="https:"||origin.origin!==env.WEB_ORIGIN||origin.hostname.endsWith(".")||["ravenoracle.xyz","www.ravenoracle.xyz"].includes(origin.hostname)||env.COLLAB_AI_DRAFT_ENABLED==="true"){
     console.error("Staging isolation check failed.");process.exit(1);
   }
 }
