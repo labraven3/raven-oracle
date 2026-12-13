@@ -15,6 +15,8 @@ import { reviewMintTarget } from "../services/collabs/mint-target.service.js";
 
 import { founderAllowlist } from "../services/collabs/settlement.service.js";
 
+import { publishOffer,closeOffer,browseOffers,applyOffer } from "../services/collabs/marketplace.service.js";
+
 const router = Router();
 const adminRouter = Router();
 const uuid = z.string().uuid();
@@ -61,6 +63,10 @@ router.post("/partner/:projectId/:agreementId/accept", wrap(req => {
   const { termsHash } = z.object({ termsHash: z.string().regex(/^[0-9a-f]{64}$/) }).strict().parse(req.body);
   return acceptProposal(actor(req), uuid.parse(req.params.projectId), uuid.parse(req.params.agreementId), termsHash);
 }));
+router.get("/marketplace",wrap(req=>browseOffers(actor(req),z.string().trim().max(120).parse(req.query.q??""))));
+router.post("/marketplace/:offerId/apply",wrap(req=>applyOffer(actor(req),uuid.parse(req.params.offerId),z.object({communityId:uuid}).strict().parse(req.body).communityId)));
+router.post("/workspaces/:projectId/offers",wrap(req=>{const body=amounts.parse(req.body);return publishOffer(uuid.parse(req.params.projectId),actor(req),body.gtd,body.fcfs);}));
+router.post("/workspaces/:projectId/offers/:offerId/close",wrap(req=>{z.object({}).strict().parse(req.body??{});return closeOffer(uuid.parse(req.params.projectId),actor(req),uuid.parse(req.params.offerId));}));
 router.get("/workspaces", wrap(req => listWorkspaces(actor(req))));
 router.get("/workspaces/:projectId/allowlist",wrap(req=>founderAllowlist(uuid.parse(req.params.projectId),actor(req))));
 router.get("/workspaces/:projectId", wrap(req => readWorkspace(uuid.parse(req.params.projectId), actor(req))));

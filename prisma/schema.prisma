@@ -616,6 +616,8 @@ model CollabWorkspace {
   agreements CollabAgreement[]
   mintTarget CollabMintTarget?
   awards ProtectedCollabAward[]
+  offers CollabOffer[]
+  insiders CollabInsider[]
 }
 model CollabMembership {
   projectId String @db.Uuid
@@ -650,6 +652,8 @@ model CollabAgreement {
   mintChain String?
   mintAddress String?
   campaign ProtectedCollabCampaign?
+  offerId String? @db.Uuid
+  offer CollabOffer? @relation(fields:[offerId],references:[id],onDelete:Restrict)
   gtd Int
   fcfs Int
   state CollabState @default(PROPOSED)
@@ -659,6 +663,7 @@ model CollabAgreement {
   proposedBy User @relation("CollabProposer", fields: [proposedById], references: [id], onDelete: Restrict)
   events CollabLedgerEvent[]
   @@unique([projectId, requestId])
+  @@unique([offerId, communityId])
   @@index([projectId, state])
   @@index([communityId, state])
 }
@@ -830,4 +835,26 @@ model ProtectedCollabAward {
   @@unique([projectId, userId])
   @@unique([projectId, discordAccountId])
   @@unique([projectId, address])
+}
+
+model CollabInsider {
+  projectId String @db.Uuid
+  userId String @db.Uuid
+  createdAt DateTime @default(now())
+  workspace CollabWorkspace @relation(fields:[projectId],references:[projectId],onDelete:Restrict)
+  @@id([projectId,userId])
+}
+model CollabOffer {
+  id String @id @default(uuid()) @db.Uuid
+  projectId String @db.Uuid
+  founderId String @db.Uuid
+  gtd Int
+  fcfs Int
+  mintChain String
+  mintAddress String
+  createdAt DateTime @default(now())
+  closedAt DateTime?
+  workspace CollabWorkspace @relation(fields:[projectId],references:[projectId],onDelete:Restrict)
+  agreements CollabAgreement[]
+  @@index([projectId,closedAt])
 }

@@ -18,7 +18,7 @@ async function context(tx:Tx,campaignId:string,userId:string,projectId:string) {
   const community=await lockCommunity(tx,a.communityId);
   await ensureIndependentPartner(tx,projectId,a.proposedById,community.representativeId);
   if(c.termsHash!==collabTermsHash(a)||a.acceptance?.termsHash!==c.termsHash||a.acceptance?.acceptedById!==community.representativeId)fail(409,"INVALID_CAMPAIGN_TERMS");
-  const role=await tx.collabMembership.findUnique({where:{projectId_userId:{projectId,userId}}});
+  const role=await tx.collabInsider.findUnique({where:{projectId_userId:{projectId,userId}}});
   if(!participantAllowed(userId,a.proposedById,community.representativeId,Boolean(role)))fail(403,"PROJECT_OR_PARTNER_INELIGIBLE");
   const social=await tx.socialAccount.findMany({where:{userId,provider:"DISCORD",isActive:true,disconnectedAt:null},select:{providerAccountId:true},take:2});
   if(social.length!==1||social[0]?.providerAccountId!==entry.discordAccountId)fail(409,"DISCORD_IDENTITY_CHANGED");

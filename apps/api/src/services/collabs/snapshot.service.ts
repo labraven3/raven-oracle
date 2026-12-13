@@ -29,7 +29,7 @@ export async function freezeProtectedSnapshot(campaignId:string){
       orderBy:{id:"asc"},take:MAX_CANDIDATES+1
     });
     if(rows.length>MAX_CANDIDATES)fail(409,"SNAPSHOT_CAPACITY_EXCEEDED");
-    const members=await tx.collabMembership.findMany({where:{projectId:a.projectId},select:{userId:true}});
+    const members=await tx.collabInsider.findMany({where:{projectId:a.projectId},select:{userId:true}});
     const team=new Set(members.map(m=>m.userId));
     const candidates: Array<{id:string;wallet:string}>=[];
     for(const row of rows){
@@ -60,5 +60,5 @@ export async function readPublicDrawReceipt(campaignId:string){
   const now=new Date();
   const blocked=c.status==="CANCELLED"||c.agreement.state!=="RESERVED"||!c.agreement.community||!!c.agreement.community.revokedAt||c.agreement.workspace.project.status!=="APPROVED"||!!c.agreement.workspace.project.deletedAt;
   const stage=blocked?"UNAVAILABLE":c.settlement?"SETTLED":c.drawSnapshot?"SNAPSHOT_FROZEN":now<c.closesAt?"REGISTRATION_OPEN":now>plan.freezeBy?"FREEZE_WINDOW_MISSED":"AWAITING_SNAPSHOT";
-  return {campaignId:c.id,stage,termsHash:c.termsHash,closesAt:c.closesAt,gtd:c.agreement.gtd,fcfs:c.agreement.fcfs,plan,beaconPublicKey:QUICKNET.publicKey,beaconScheme:QUICKNET.scheme,snapshot:c.drawSnapshot,evidence:c.drawEvidence,settlement:c.settlement,externalAnchorVerified:Boolean(c.drawEvidence),beaconSignatureVerified:Boolean(c.drawEvidence),awardsEnabled:false};
+  return {campaignId:c.id,stage,termsHash:c.termsHash,closesAt:c.closesAt,gtd:c.agreement.gtd,fcfs:c.agreement.fcfs,plan,beaconPublicKey:QUICKNET.publicKey,beaconScheme:QUICKNET.scheme,snapshot:c.drawSnapshot,evidence:c.drawEvidence,settlement:c.settlement,externalAnchorVerified:Boolean(c.drawEvidence),beaconSignatureVerified:Boolean(c.drawEvidence),internalAwardsIssued:Boolean(c.settlement),awardsEnabled:false};
 }

@@ -20,6 +20,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
   const { env } = await import("../../config/env.js");
   const { reviewMintTarget } = await import("./mint-target.service.js");
   const { Wallet } = await import("ethers");
+  const {publishOffer,closeOffer,applyOffer,browseOffers}=await import("./marketplace.service.js");
   const originalFetch = globalThis.fetch;
   try {
     const [admin, founder, cm, partner, participant, outsider] = await Promise.all(["admin","founder","cm","partner","participant","outsider"].map(role => prisma.user.create({data:{status:"ACTIVE",role:role==="admin"?"ADMIN":"USER"}})));
@@ -155,6 +156,26 @@ test("protected campaign transaction, partner approval, registration and rollbac
     const evmDuplicate=await issueWalletChallenge(evmCampaign.id,outsider.id,evmWallet.address.toLowerCase());
     await assert.rejects(confirmWalletProof(evmCampaign.id,outsider.id,evmDuplicate.id,await evmWallet.signMessage(evmDuplicate.message)),/WALLET_ALREADY_ENTERED/);
     await decide(project.id,bound.id,founder.id,"CANCEL");
+    await assert.rejects(publishOffer(project.id,cm.id,20,30),/COLLAB_FORBIDDEN/);
+    const offer=await publishOffer(project.id,founder.id,20,30);
+    assert.ok((await browseOffers(partner.id,"Test")).offers.some(o=>o.id===offer.id&&o.budgetFits));
+    await assert.rejects(applyOffer(cm.id,offer.id,community.id),/PARTNER_REQUIRED/);
+    const applied=await applyOffer(partner.id,offer.id,community.id);
+    assert.equal((await applyOffer(partner.id,offer.id,community.id)).agreementId,applied.agreementId);
+    const direct=await prisma.collabAgreement.findUniqueOrThrow({where:{id:applied.agreementId}});
+    assert.equal(direct.proposedById,founder.id);
+    assert.equal(direct.gtd,20);
+    assert.equal(direct.fcfs,30);
+    await assert.rejects(decide(project.id,direct.id,founder.id,"RESERVE"),/PARTNER_ACCEPTANCE_REQUIRED/);
+    await acceptProposal(partner.id,project.id,direct.id,collabTermsHash(direct));
+    await decide(project.id,direct.id,founder.id,"RESERVE");
+    await changeMember(project.id,founder.id,cm.id,null);
+    const directCampaign=await prisma.protectedCollabCampaign.findUniqueOrThrow({where:{agreementId:direct.id}});
+    await assert.rejects(registerProtectedInterest(directCampaign.id,cm.id),/PROJECT_OR_PARTNER_INELIGIBLE/);
+    await assert.rejects(changeMember(project.id,founder.id,outsider.id,"CM"),/NEW_TEAM_MEMBERS_LOCKED_DURING_CAMPAIGNS/);
+    await decide(project.id,direct.id,founder.id,"CANCEL");
+    await closeOffer(project.id,founder.id,offer.id);
+    assert.ok(!(await browseOffers(partner.id,"Test")).offers.some(o=>o.id===offer.id));
 
   } finally {
     globalThis.fetch=originalFetch;

@@ -41,10 +41,10 @@ export async function listProtectedCampaigns() {
   return prisma.protectedCollabCampaign.findMany({ where: { ...visibleWhere, status: "OPEN", closesAt: { gt: new Date() } }, select: publicSelect, orderBy: [{ closesAt: "asc" }, { id: "asc" }], take: 100 });
 }
 export async function protectedCampaign(id: string, actorId: string) {
-  const row = await prisma.protectedCollabCampaign.findFirst({ where: { id, ...visibleWhere }, select: { ...publicSelect, entries: { where: { userId: actorId }, select: { id: true, verifiedAt: true, walletProof: {select:{address:true,verifiedAt:true}} }, take: 1 } } });
+  const row = await prisma.protectedCollabCampaign.findFirst({ where: { id, agreement: {...visibleWhere.agreement,state:{in:["RESERVED","SETTLED"]}} }, select: { ...publicSelect, entries: { where: { userId: actorId }, select: { id: true, verifiedAt: true, walletProof: {select:{address:true,verifiedAt:true}},award:{select:{tier:true}} }, take: 1 } } });
   if (!row) fail(404, "CAMPAIGN_NOT_AVAILABLE");
   const {entries,...campaign}=row;
-  return { ...campaign, entered: entries.length > 0, myEntryId: entries[0]?.id ?? null, walletProof: entries[0]?.walletProof ?? null };
+  return { ...campaign, entered: entries.length > 0, myEntryId: entries[0]?.id ?? null, walletProof: entries[0]?.walletProof ?? null,award:entries[0]?.award??null };
 }
 export async function registerProtectedInterest(id: string, actorId: string) {
   const pre = await prisma.protectedCollabCampaign.findFirst({ where: { id, ...visibleWhere, status: "OPEN" }, include: { agreement: { include: { community: true } } } });
@@ -66,7 +66,7 @@ export async function registerProtectedInterest(id: string, actorId: string) {
     const now = new Date();
     if (!campaignIsOpen(row.opensAt, row.closesAt, now) || now.getTime() - verifiedAt.getTime() > 30000) fail(409, "CAMPAIGN_CLOSED_OR_PROOF_STALE");
     if (!joinedBeforeCutoff(joinedAt, row.opensAt)) fail(403, "COMMUNITY_MEMBERSHIP_TOO_RECENT");
-    const member = await tx.collabMembership.findUnique({ where: { projectId_userId: { projectId: row.agreement.projectId, userId: actorId } } });
+    const member = await tx.collabInsider.findUnique({ where: { projectId_userId: { projectId: row.agreement.projectId, userId: actorId } } });
     if (!participantAllowed(actorId, row.agreement.proposedById, community.representativeId, Boolean(member))) fail(403, "PROJECT_OR_PARTNER_INELIGIBLE");
     const old = await tx.protectedCollabEntry.findUnique({ where: { campaignId_userId: { campaignId: id, userId: actorId } } });
     if (old) {

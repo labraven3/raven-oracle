@@ -25,7 +25,7 @@ export async function activeUser(tx: Tx, userId: string) {
   if (!user || user.deletedAt || user.status !== "ACTIVE") fail(403, "ACCOUNT_NOT_ACTIVE");
   return user;
 }
-async function membership(tx: Tx, projectId: string, userId: string, allowed: readonly Role[]) {
+export async function membership(tx: Tx, projectId: string, userId: string, allowed: readonly Role[]) {
   await activeUser(tx, userId);
   const member = await tx.collabMembership.findUnique({ where: { projectId_userId: { projectId, userId } } });
   if (!member || !allowed.includes(member.role)) fail(403, "COLLAB_FORBIDDEN");
@@ -56,13 +56,15 @@ export async function readWorkspace(projectId: string, userId: string) {
   return prisma.$transaction(async tx => {
     await lockProject(tx, projectId);
     const member = await membership(tx, projectId, userId, ["FOUNDER", "CM", "AUDITOR"]);
-    const [pools, agreements, members, mintTarget] = await Promise.all([
+    const [pools, agreements, members, mintTarget, offer, stateCounts] = await Promise.all([
       tx.collabPool.findMany({ where: { projectId }, orderBy: { tier: "asc" } }),
       tx.collabAgreement.findMany({ where: { projectId }, orderBy: { createdAt: "desc" }, take: 100, include: { events: { orderBy: { createdAt: "asc" } }, acceptance: { select: { acceptedAt: true, termsHash: true } }, community: { select: { revokedAt: true } }, campaign: { select: { id: true, opensAt: true, closesAt: true, status: true, _count: { select: { entries: true } } } } } }),
       member.role === "FOUNDER" ? tx.collabMembership.findMany({ where: { projectId }, select: { userId: true, role: true, createdAt: true } }) : Promise.resolve([]),
       tx.collabMintTarget.findUnique({where:{projectId},select:{chain:true,address:true,reviewedAt:true}}),
+      tx.collabOffer.findFirst({where:{projectId,closedAt:null}}),
+      tx.collabAgreement.groupBy({by:["state"],where:{projectId},_count:{_all:true}}),
     ]);
-    return { role: member.role, pools, agreements, members, mintTarget };
+    return { role: member.role, pools, agreements, members, mintTarget, offer, stateCounts };
   });
 }
 
@@ -86,6 +88,7 @@ export async function changeMember(projectId: string, actorId: string, userId: s
     if (existing?.role === "FOUNDER") fail(403, "FOUNDER_ROLE_LOCKED");
     if (role) {
       await activeUser(tx, userId);
+      if(!existing && await tx.protectedCollabCampaign.findFirst({where:{status:"OPEN",agreement:{projectId,state:"RESERVED"}},select:{id:true}})) fail(409,"NEW_TEAM_MEMBERS_LOCKED_DURING_CAMPAIGNS");
       if (await tx.collabAgreement.findFirst({ where: { projectId, state: { not: "CANCELLED" }, community: { representativeId: userId } }, select: { id: true } })) fail(409, "PARTNER_PROJECT_ROLE_CONFLICT");
       await tx.collabMembership.upsert({ where: key, create: { projectId, userId, role }, update: { role } });
     } else if (existing) {
@@ -108,7 +111,7 @@ export async function lockCommunity(tx: Tx, communityId: string) {
   return community;
 }
 export async function ensureIndependentPartner(tx: Tx, projectId: string, proposerId: string, representativeId: string) {
-  const member = await tx.collabMembership.findUnique({ where: { projectId_userId: { projectId, userId: representativeId } } });
+  const member = await tx.collabInsider.findUnique({ where: { projectId_userId: { projectId, userId: representativeId } } });
   if (!independentPartner(proposerId, representativeId, Boolean(member))) fail(409, "PARTNER_PROJECT_ROLE_CONFLICT");
 }
 
