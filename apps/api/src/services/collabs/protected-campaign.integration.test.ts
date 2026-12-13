@@ -244,9 +244,10 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await closeOffer(project.id,founder.id,liveOffer.id);
 
     const otherWallet=Wallet.createRandom();
+    const fixtureFounderId=founder.id,fixturePartnerId=partner.id;
     async function historicalFixture(id:string,gtd:number,fcfs:number,people:Array<{userId:string;discordId:string;wallet:{address:string;signMessage:(message:string)=>Promise<string>}}>){
-      const agreement=await propose(project.id,founder.id,{requestId:randomUUID(),communityId:community.id,gtd,fcfs});
-      await acceptProposal(partner.id,project.id,agreement.id,collabTermsHash(agreement));
+      const agreement=await propose(project.id,fixtureFounderId,{requestId:randomUUID(),communityId:community.id,gtd,fcfs});
+      await acceptProposal(fixturePartnerId,project.id,agreement.id,collabTermsHash(agreement));
       const closesAt=new Date(QUICKNET.genesisMs+(round-1)*QUICKNET.periodMs-1800000);
       const opensAt=new Date(closesAt.getTime()-72*3600000);
       const createdAt=new Date(closesAt.getTime()-3600000);
@@ -259,7 +260,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
         for(const [tier,count] of [["GTD",gtd],["FCFS",fcfs]] as const){
           if(!count)continue;
           await tx.collabPool.update({where:{projectId_tier:{projectId:project.id,tier}},data:{reserved:{increment:count}}});
-          await tx.collabLedgerEvent.create({data:{agreementId:agreement.id,tier,action:"RESERVE",count,actorUserId:founder.id}});
+          await tx.collabLedgerEvent.create({data:{agreementId:agreement.id,tier,action:"RESERVE",count,actorUserId:fixtureFounderId}});
         }
         const c=await tx.protectedCollabCampaign.create({data:{id,agreementId:agreement.id,termsHash:collabTermsHash(agreement),policyVersion:"raven-protected-v1",opensAt,closesAt,createdAt:opensAt}});
         const candidates:Array<{id:string;wallet:string}>=[];
