@@ -62,7 +62,7 @@ export async function readPublicDrawReceipt(campaignId:string){
   if(!c)fail(404,"CAMPAIGN_NOT_AVAILABLE");
   const plan=fixedBeaconPlan(c.closesAt);
   const now=new Date();
-  const blocked=c.status==="CANCELLED"||c.agreement.state!=="RESERVED"||!c.agreement.community||!!c.agreement.community.revokedAt||c.agreement.workspace.project.status!=="APPROVED"||!!c.agreement.workspace.project.deletedAt;
+  const blocked=c.status==="CANCELLED"||!["RESERVED","SETTLED"].includes(c.agreement.state)||!c.agreement.community||!!c.agreement.community.revokedAt||c.agreement.workspace.project.status!=="APPROVED"||!!c.agreement.workspace.project.deletedAt;
   const stage=blocked?"UNAVAILABLE":c.settlement?"SETTLED":c.drawSnapshot?"SNAPSHOT_FROZEN":now<c.closesAt?"REGISTRATION_OPEN":now>plan.freezeBy?"FREEZE_WINDOW_MISSED":"AWAITING_SNAPSHOT";
   return {campaignId:c.id,stage,termsHash:c.termsHash,closesAt:c.closesAt,gtd:c.agreement.gtd,fcfs:c.agreement.fcfs,plan,beaconPublicKey:QUICKNET.publicKey,beaconScheme:QUICKNET.scheme,snapshot:c.drawSnapshot,evidence:c.drawEvidence,settlement:c.settlement,externalAnchorVerified:Boolean(c.drawEvidence),beaconSignatureVerified:Boolean(c.drawEvidence),internalAwardsIssued:Boolean(c.settlement),awardsEnabled:false};
 }

@@ -8,6 +8,7 @@ export async function publishOffer(projectId:string,actorId:string,gtd:number,fc
   return prisma.$transaction(async tx=>{
     await lockProject(tx,projectId);
     await membership(tx,projectId,actorId,["FOUNDER"]);
+    if(await tx.collabSealedAllowlist.findUnique({where:{projectId}}))fail(409,"ALLOWLIST_SEALED");
     const target=await tx.collabMintTarget.findUnique({where:{projectId}});
     if(!target)fail(409,"MINT_TARGET_REQUIRED");
     if(await tx.collabOffer.findFirst({where:{projectId,closedAt:null}}))fail(409,"OFFER_ALREADY_OPEN");
@@ -55,6 +56,7 @@ export async function applyOffer(actorId:string,offerId:string,communityId:strin
     const old=await tx.collabAgreement.findUnique({where:{offerId_communityId:{offerId,communityId}}});
     if(old)return {agreementId:old.id,state:old.state};
     if(offer.closedAt)fail(409,"OFFER_CLOSED");
+    if(await tx.collabSealedAllowlist.findUnique({where:{projectId:offer.projectId}}))fail(409,"ALLOWLIST_SEALED");
     const pools=await tx.collabPool.findMany({where:{projectId:offer.projectId}});
     const available=(tier:string)=>{const p=pools.find(x=>x.tier===tier);return p?p.total-p.reserved-p.distributed:0;};
     if(offer.gtd>available("GTD")||offer.fcfs>available("FCFS"))fail(409,"INSUFFICIENT_AVAILABLE_SPOTS");

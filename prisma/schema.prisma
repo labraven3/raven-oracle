@@ -618,6 +618,7 @@ model CollabWorkspace {
   awards ProtectedCollabAward[]
   offers CollabOffer[]
   insiders CollabInsider[]
+  sealedAllowlist CollabSealedAllowlist?
 }
 model CollabMembership {
   projectId String @db.Uuid
@@ -857,4 +858,16 @@ model CollabOffer {
   workspace CollabWorkspace @relation(fields:[projectId],references:[projectId],onDelete:Restrict)
   agreements CollabAgreement[]
   @@index([projectId,closedAt])
+}
+
+model CollabSealedAllowlist {
+  projectId String @id @db.Uuid
+  chain String
+  address String
+  commitment String
+  merkleRoot String?
+  entryCount Int
+  sealedById String @db.Uuid
+  sealedAt DateTime @default(now())
+  workspace CollabWorkspace @relation(fields:[projectId],references:[projectId],onDelete:Restrict)
 }

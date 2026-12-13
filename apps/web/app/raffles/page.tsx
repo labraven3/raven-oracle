@@ -62,9 +62,9 @@ export default function RafflesPage() {
           <div>
             <div className="text-[10px] font-black uppercase tracking-[.24em] text-violet-500 dark:text-violet-300">Explore</div>
             <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">Raffles</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-500">Browse active and upcoming project raffles. Open a raffle to review requirements before you enter.</p>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-500">Discover live and upcoming opportunities. Review entry requirements before participating. Protected collaboration campaigns have a separate security workflow.</p>
           </div>
-          <Link href="/projects" className="inline-flex items-center justify-center rounded-xl border border-black/10 bg-white px-5 py-3 text-xs font-black text-zinc-700 shadow-sm hover:border-violet-300 hover:text-violet-500 dark:border-white/10 dark:bg-[#0d0c11] dark:text-zinc-200">Browse projects</Link>
+          <div className="flex flex-wrap gap-2"><Link href="/collabs/campaigns" className="rounded-xl bg-violet-600 px-5 py-3 text-xs font-semibold text-white">Protected campaigns</Link><Link href="/projects" className="inline-flex items-center justify-center rounded-xl border border-black/10 bg-white px-5 py-3 text-xs font-black text-zinc-700 shadow-sm hover:border-violet-300 hover:text-violet-500 dark:border-white/10 dark:bg-[#0d0c11] dark:text-zinc-200">Browse projects</Link></div>
         </header>
 
         <section className="mt-7 rounded-2xl border border-black/5 bg-white shadow-sm dark:border-white/10 dark:bg-[#0d0c11]">

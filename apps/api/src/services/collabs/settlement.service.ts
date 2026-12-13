@@ -1,3 +1,4 @@
+import { buildMintManifest } from "./mint-manifest-policy.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "../../lib/prisma.js";
@@ -22,6 +23,7 @@ export async function settleProtectedCampaign(campaignId:string){
     const c=await tx.protectedCollabCampaign.findUnique({where:{id:campaignId},include:{agreement:{include:{acceptance:true}},drawSnapshot:true,drawEvidence:true,settlement:true}});
     if(!c)fail(404,"CAMPAIGN_NOT_AVAILABLE");
     if(c.settlement)return c.settlement;
+    if(await tx.collabSealedAllowlist.findUnique({where:{projectId:c.agreement.projectId}}))fail(409,"ALLOWLIST_SEALED");
     const a=c.agreement,s=c.drawSnapshot,e=c.drawEvidence;
     if(c.status!=="OPEN"||a.state!=="RESERVED"||!a.communityId||!a.mintChain||!a.mintAddress||!s||!e)fail(409,"BOUND_VERIFIED_DRAW_REQUIRED");
     const community=await lockCommunity(tx,a.communityId);
@@ -72,6 +74,10 @@ export async function founderAllowlist(projectId:string,userId:string){
     const target=await tx.collabMintTarget.findUnique({where:{projectId}});
     if(!target)fail(409,"MINT_TARGET_REQUIRED");
     const awards=await tx.protectedCollabAward.findMany({where:{projectId},select:{address:true,tier:true}});
-    return {...canonicalAllowlist(projectId,target.chain,target.address,awards),onChainEnforced:false,final:false};
+    const sealed=await tx.collabSealedAllowlist.findUnique({where:{projectId}});
+    if(!sealed)return {...canonicalAllowlist(projectId,target.chain,target.address,awards),onChainEnforced:false,final:false};
+    const m=buildMintManifest(projectId,target.chain,target.address,awards);
+    if(m.commitment!==sealed.commitment||m.merkleRoot!==sealed.merkleRoot||m.entries.length!==sealed.entryCount)fail(409,"SEALED_ALLOWLIST_MISMATCH");
+    return {...m,sealedAt:sealed.sealedAt,onChainEnforced:false,final:true};
   });
 }

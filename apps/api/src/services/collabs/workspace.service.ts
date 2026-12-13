@@ -56,15 +56,16 @@ export async function readWorkspace(projectId: string, userId: string) {
   return prisma.$transaction(async tx => {
     await lockProject(tx, projectId);
     const member = await membership(tx, projectId, userId, ["FOUNDER", "CM", "AUDITOR"]);
-    const [pools, agreements, members, mintTarget, offer, stateCounts] = await Promise.all([
+    const [pools, agreements, members, mintTarget, offer, stateCounts, sealedAllowlist] = await Promise.all([
       tx.collabPool.findMany({ where: { projectId }, orderBy: { tier: "asc" } }),
       tx.collabAgreement.findMany({ where: { projectId }, orderBy: { createdAt: "desc" }, take: 100, include: { events: { orderBy: { createdAt: "asc" } }, acceptance: { select: { acceptedAt: true, termsHash: true } }, community: { select: { revokedAt: true } }, campaign: { select: { id: true, opensAt: true, closesAt: true, status: true, _count: { select: { entries: true } } } } } }),
       member.role === "FOUNDER" ? tx.collabMembership.findMany({ where: { projectId }, select: { userId: true, role: true, createdAt: true } }) : Promise.resolve([]),
       tx.collabMintTarget.findUnique({where:{projectId},select:{chain:true,address:true,reviewedAt:true}}),
       tx.collabOffer.findFirst({where:{projectId,closedAt:null}}),
       tx.collabAgreement.groupBy({by:["state"],where:{projectId},_count:{_all:true}}),
+      tx.collabSealedAllowlist.findUnique({where:{projectId},select:{commitment:true,merkleRoot:true,entryCount:true,sealedAt:true}}),
     ]);
-    return { role: member.role, pools, agreements, members, mintTarget, offer, stateCounts };
+    return { role: member.role, pools, agreements, members, mintTarget, offer, stateCounts, sealedAllowlist };
   });
 }
 
@@ -120,6 +121,7 @@ export async function propose(projectId: string, actorId: string, input: Proposa
   return prisma.$transaction(async tx => {
     await lockProject(tx, projectId);
     await membership(tx, projectId, actorId, ["FOUNDER", "CM"]);
+    if(await tx.collabSealedAllowlist.findUnique({where:{projectId}}))fail(409,"ALLOWLIST_SEALED");
     const old = await tx.collabAgreement.findUnique({ where: { projectId_requestId: { projectId, requestId: input.requestId } } });
     if (old) {
       if (old.proposedById !== actorId || old.communityId !== input.communityId || old.gtd !== input.gtd || old.fcfs !== input.fcfs) fail(409, "REQUEST_ID_CONFLICT");
@@ -141,6 +143,7 @@ export async function decide(projectId: string, agreementId: string, actorId: st
     const agreement = await tx.collabAgreement.findFirst({ where: { id: agreementId, projectId } });
     if (!agreement) fail(404, "AGREEMENT_NOT_FOUND");
     if (decision === "RESERVE") {
+      if(await tx.collabSealedAllowlist.findUnique({where:{projectId}}))fail(409,"ALLOWLIST_SEALED");
       if (!agreement.communityId) fail(409, "VERIFIED_COMMUNITY_REQUIRED");
       const community = await lockCommunity(tx, agreement.communityId);
       await ensureIndependentPartner(tx, projectId, agreement.proposedById, community.representativeId);
