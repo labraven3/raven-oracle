@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID, generateKeyPairSync, sign } from "node:crypto";
+import { randomUUID, generateKeyPairSync, sign, randomBytes, createHash } from "node:crypto";
 import { test } from "node:test";
 
 // Never run fixture writes against a deployed database. CI owns a disposable DB.
@@ -192,6 +192,116 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await decide(project.id,autoAgreement.id,founder.id,"CANCEL");
     assert.equal(await prisma.protectedCollabCampaign.count({where:{agreement:{offerId:automaticOffer.id}}}),1);
     await closeOffer(project.id,founder.id,automaticOffer.id);
+
+    // Genuine historical Quicknet signature, with a simulated HTTP transport and
+    // independent witness. No live services, funds, or production records involved.
+    const {QUICKNET,buildSnapshot,walletCommitment}=await import("./snapshot-policy.js");
+    const {fetchVerifiedQuicknet,witnessMessage}=await import("./draw-evidence-policy.js");
+    const {buildDrawEvidence}=await import("./draw-evidence.service.js");
+    const {settleProtectedCampaign}=await import("./settlement.service.js");
+    const {checkMintProof}=await import("./mint-manifest-policy.js");
+    const {publicKey:witnessPublic,privateKey:witnessPrivate}=generateKeyPairSync("ed25519");
+    const witnessKey=witnessPublic.export({format:"der",type:"spki"}).subarray(-32).toString("hex");
+    Object.assign(env,{COLLAB_PLANNING_ENABLED:"true",COLLAB_SNAPSHOT_ENABLED:"true",COLLAB_EVIDENCE_ENABLED:"true",COLLAB_SETTLEMENT_ENABLED:"true",COLLAB_AUTO_APPROVAL_ENABLED:"true",COLLAB_WITNESS_URL:"https://witness.example.test/receipt",COLLAB_WITNESS_PUBLIC_KEY:witnessKey});
+    const round=42;
+    // https://docs.drand.love/developer/http-api/ (Quicknet round 42).
+    const sig="95a9f9f5b231b7714de1553105d8ffdf3dcda24cfdb1e689319bccf79a9c8ce430a91b811fbfaf763900bc998b5d686a";
+    assert.equal(sig.length,96);
+    const randomness=createHash("sha256").update(Buffer.from(sig,"hex")).digest("hex");
+    const info={public_key:QUICKNET.publicKey,period:3,genesis_time:QUICKNET.genesisMs/1000,hash:QUICKNET.chainHash,groupHash:"f477d5c89f21a17c863a7f937c6a6d15859414d2be09cd448d4279af331c5d3e",schemeID:QUICKNET.scheme,metadata:{beaconID:"quicknet"}};
+    const witnesses=new Map<string,ReturnType<typeof makeWitness>>();
+    function makeWitness(campaignId:string,receiptHash:string,witnessedAt:Date){
+      const payload={campaignId,receiptHash,beaconRound:round,witnessedAt:witnessedAt.toISOString()};
+      return {...payload,signature:sign(null,Buffer.from(witnessMessage(payload)),witnessPrivate).toString("hex")};
+    }
+    let invalidBeacon=false;
+    globalThis.fetch=async input=>{
+      const u=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url);
+      if(u.hostname==="witness.example.test"){
+        const record=witnesses.get(u.searchParams.get("campaignId")??"");
+        assert.ok(record);assert.equal(u.searchParams.get("receiptHash"),record.receiptHash);
+        return Response.json(record);
+      }
+      assert.equal(u.hostname,"drand.cloudflare.com");
+      if(u.pathname.endsWith("/info"))return Response.json(info);
+      assert.ok(u.pathname.endsWith("/public/42"),u.pathname);
+      const signature=invalidBeacon?"00".repeat(48):sig;
+      return Response.json({round,signature,randomness:createHash("sha256").update(Buffer.from(signature,"hex")).digest("hex")});
+    };
+    assert.deepEqual(await fetchVerifiedQuicknet(round),{round,signature:sig,randomness});
+    invalidBeacon=true;
+    await assert.rejects(fetchVerifiedQuicknet(round));
+    invalidBeacon=false;
+
+    const liveOffer=await publishOffer(project.id,founder.id,1,1,1);
+    const liveApplication=await applyOffer(partner.id,liveOffer.id,community.id);
+    const liveAgreement=await prisma.collabAgreement.findUniqueOrThrow({where:{id:liveApplication.agreementId}});
+    await acceptProposal(partner.id,project.id,liveAgreement.id,collabTermsHash(liveAgreement));
+    await decide(project.id,liveAgreement.id,founder.id,"RESERVE",true);
+    assert.equal((await prisma.collabAgreement.findUniqueOrThrow({where:{id:liveAgreement.id}})).state,"RESERVED");
+    assert.ok((await prisma.collabLedgerEvent.findMany({where:{agreementId:liveAgreement.id,action:"RESERVE"}})).every(x=>x.actorUserId===null));
+    await decide(project.id,liveAgreement.id,founder.id,"CANCEL");
+    await closeOffer(project.id,founder.id,liveOffer.id);
+
+    const otherWallet=Wallet.createRandom();
+    async function historicalFixture(id:string,gtd:number,fcfs:number,people:Array<{userId:string;discordId:string;wallet:{address:string;signMessage:(message:string)=>Promise<string>}}>){
+      const agreement=await propose(project.id,founder.id,{requestId:randomUUID(),communityId:community.id,gtd,fcfs});
+      await acceptProposal(partner.id,project.id,agreement.id,collabTermsHash(agreement));
+      const closesAt=new Date(QUICKNET.genesisMs+(round-1)*QUICKNET.periodMs-1800000);
+      const opensAt=new Date(closesAt.getTime()-72*3600000);
+      const createdAt=new Date(closesAt.getTime()-3600000);
+      const challengeAt=new Date(createdAt.getTime()+1000);
+      const expiresAt=new Date(challengeAt.getTime()+300000);
+      const verifiedAt=new Date(challengeAt.getTime()+1000);
+      const frozenAt=new Date(closesAt.getTime()+1000);
+      const snap=await prisma.$transaction(async tx=>{
+        await tx.collabAgreement.update({where:{id:agreement.id},data:{state:"RESERVED"}});
+        for(const [tier,count] of [["GTD",gtd],["FCFS",fcfs]] as const){
+          if(!count)continue;
+          await tx.collabPool.update({where:{projectId_tier:{projectId:project.id,tier}},data:{reserved:{increment:count}}});
+          await tx.collabLedgerEvent.create({data:{agreementId:agreement.id,tier,action:"RESERVE",count,actorUserId:founder.id}});
+        }
+        const c=await tx.protectedCollabCampaign.create({data:{id,agreementId:agreement.id,termsHash:collabTermsHash(agreement),policyVersion:"raven-protected-v1",opensAt,closesAt,createdAt:opensAt}});
+        const candidates:Array<{id:string;wallet:string}>=[];
+        for(const p of people){
+          const e=await tx.protectedCollabEntry.create({data:{campaignId:c.id,userId:p.userId,discordAccountId:p.discordId,guildJoinedAt:new Date(opensAt.getTime()-8*86400000),verifiedAt:createdAt,createdAt}});
+          const address=p.wallet.address.toLowerCase(),nonce=randomBytes(32).toString("hex");
+          const message=walletChallengeMessage({origin:new URL(env.WEB_ORIGIN).origin,campaignId:c.id,entryId:e.id,userId:p.userId,termsHash:c.termsHash,address,nonce,expiresAt,mintChain:agreement.mintChain,mintAddress:agreement.mintAddress});
+          const ch=await tx.protectedWalletChallenge.create({data:{entryId:e.id,address,message,nonce,createdAt:challengeAt,expiresAt}});
+          await tx.protectedWalletProof.create({data:{entryId:e.id,campaignId:c.id,challengeId:ch.id,address,signature:await p.wallet.signMessage(message),verifiedAt}});
+          candidates.push({id:e.id,wallet:walletCommitment(c.id,e.id,address,nonce)});
+        }
+        return tx.protectedDrawSnapshot.create({data:{campaignId:c.id,...buildSnapshot({campaignId:c.id,termsHash:c.termsHash,closesAt,frozenAt,gtd,fcfs,candidates})}});
+      });
+      assert.equal(snap.beaconRound,round);
+      witnesses.set(id,makeWitness(id,snap.receiptHash,new Date(frozenAt.getTime()+1000)));
+      return snap;
+    }
+    const person={userId:participant.id,discordId:"123456789012345680",wallet:evmWallet};
+    const other={userId:outsider.id,discordId:"123456789012345682",wallet:otherWallet};
+    const first=await historicalFixture("00000000-0000-4000-8000-000000000001",2,0,[person]);
+    const later=await historicalFixture("00000000-0000-4000-8000-000000000002",0,2,[person,other]);
+    await buildDrawEvidence(first.campaignId);
+    await buildDrawEvidence(later.campaignId);
+    await assert.rejects(settleProtectedCampaign(later.campaignId),/EARLIER_CAMPAIGN_UNSETTLED/);
+    const firstSettlement=await settleProtectedCampaign(first.campaignId);
+    assert.equal(firstSettlement.gtdCount,1);assert.equal(firstSettlement.releasedGtd,1);
+    const secondSettlement=await settleProtectedCampaign(later.campaignId);
+    assert.equal(secondSettlement.fcfsCount,1);assert.equal(secondSettlement.releasedFcfs,1);
+    assert.equal((secondSettlement.excludedEntryIds as string[]).length,1);
+    assert.deepEqual(await settleProtectedCampaign(first.campaignId),firstSettlement);
+    assert.equal(await prisma.protectedCollabAward.count({where:{projectId:project.id}}),2);
+    assert.ok((await prisma.collabPool.findMany({where:{projectId:project.id}})).every(p=>p.reserved===0&&p.distributed===1));
+    assert.equal((await founderAllowlist(project.id,founder.id)).entries.length,2);
+    const seal=await sealAllowlist(project.id,founder.id);
+    const manifest=await founderAllowlist(project.id,founder.id);
+    assert.equal(manifest.final,true);assert.equal(manifest.onChainEnforced,false);
+    const own=await myMintProof(project.id,participant.id);
+    assert.ok(own.merkleRoot&&own.proof);
+    assert.equal(own.merkleRoot,seal.merkleRoot);
+    assert.ok(checkMintProof(own.merkleRoot,own.proof.leaf,own.proof.proof));
+    await assert.rejects(propose(project.id,founder.id,{requestId:randomUUID(),communityId:community.id,gtd:1,fcfs:0}),/ALLOWLIST_SEALED/);
+    await assert.rejects(prisma.protectedCollabAward.deleteMany({where:{projectId:project.id}}));
 
   } finally {
     globalThis.fetch=originalFetch;

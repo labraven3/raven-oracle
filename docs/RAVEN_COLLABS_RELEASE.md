@@ -1,0 +1,30 @@
+# Raven Collabs release runbook
+
+## Status
+Development implementation only. Keep every COLLAB_*_ENABLED flag false in production until the release gates below are signed off. Internal awards and Merkle proofs do not themselves grant mint rights. The witness is a trusted, separately operated observer, not a permissionless timestamping network. The automatic approval system is deterministic, not an LLM. No social outreach is enabled.
+
+## Isolated staging
+1. Create an isolated staging app, PostgreSQL database and OAuth/bot credentials. Never use production records for integration fixtures. Back up the database and verify restore before applying migrations.
+2. On this feature branch run npm ci, npm run build, npm run typecheck, and CI. Apply npx prisma migrate deploy to staging only.
+3. Set COLLAB_PLANNING_ENABLED=true and exercise founder/admin/CM/partner permissions with separate accounts and a real Discord test guild. Review historical insider coverage before accepting live allocations.
+4. Enable COLLAB_SNAPSHOT_ENABLED=true. Use test projects only. Observe a full 72-hour campaign, freeze timing, candidate commitment and public receipt. Check server clock synchronization, outage and retry behavior.
+
+## Independent witness
+A separate operator controls the host, clock, signing key, and records. Generate the Ed25519 key on that host (openssl genpkey -algorithm Ed25519 -out witness.pem), restrict file access, and keep a durable protected backup of the append-only record directory. Run scripts/collab-witness.mjs with RAVEN_PUBLIC_API set to the staging API base including /api, WITNESS_PRIVATE_KEY_FILE pointing to the key, and WITNESS_DATA_DIR set to a persistent private directory. The listener binds localhost; expose /receipt via a TLS reverse proxy. Authenticate the public key out of band and pin it in Raven as COLLAB_WITNESS_PUBLIC_KEY. Set COLLAB_WITNESS_URL to the independently operated HTTPS receipt endpoint. Do not generate or store the private key on Raven's app host. Review clock, polling capacity, TLS, key rotation, and recovery independently.
+
+## Settlement and automation
+5. Enable COLLAB_EVIDENCE_ENABLED=true only after observing signed pre-beacon receipts. Verify real Quicknet signatures, exact round, replay rejection and invalid evidence rejection.
+6. Enable COLLAB_SETTLEMENT_ENABLED=true in staging; exercise multiple campaigns, duplicate exclusion, concurrent reservation, released shortages, ledger reconciliation and immutable final allowlist. Simulated historical CI fixtures do not replace this full live integration test.
+7. Enable COLLAB_AUTO_APPROVAL_ENABLED=true only after testing accepted-time ordering, cap, budget limits, closed offers and revocations. The founder explicitly chooses a cap; 0 means manual approval.
+8. Close offers, resolve every proposal/campaign and seal a test allowlist. Exercise export authorization, proof download, and replay/tampering rejection.
+
+## Mint integration
+For EVM, the sealed root uses sorted-pair Keccak-256 proofs and leaves keccak256(keccak256(abi.encode(uint256 chainId,address mintContract,address wallet,uint8 tier))), 1=GTD, 2=FCFS. The compatible reviewed mint contract must verify this exact encoding with its own chain ID, address, caller, tier and the pinned root; enforce supply, price and per-wallet limits separately. Never claim on-chain enforcement until a testnet contract/provider integration has been independently verified. Solana currently has a sealed canonical JSON manifest only; an actual mint-provider integration remains required.
+
+## Production release gates (not satisfied merely by CI)
+- Independent witness deployment, key authentication, and real full-duration staging draw.
+- Security and privacy review, access-control and load testing, browser/mobile visual QA and real Discord/EVM/Solana wallet testing.
+- Review eligibility and identity policy; collusion and multiple independently verified identities cannot be guaranteed absent.
+- Reviewed failure recovery policy: an earliest unresolved bound campaign deliberately blocks later settlement; do not hand-edit records or substitute a later beacon. Until a reviewed recovery mechanism exists, halt affected projects and keep settlement disabled for live projects.
+- Compatible mint provider/contract enforcement, documented operator procedures, backup/restore and incident response.
+- CI green on exact release commit, explicit release approval, and rollback plan. Turn off worker flags first if an incident occurs; preserve all immutable records and never rewrite a draw or an allowlist. Do not roll back migrations destructively.
