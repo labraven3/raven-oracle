@@ -67,3 +67,65 @@ jobs:
       - name: Test reference mint gate
         working-directory: contracts/raven-mint
         run: forge test -vv
+
+  collab-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: raven_oracle
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d raven_oracle"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      NODE_ENV: test
+      JWT_SECRET: disposable-browser-ci-secret-not-for-production-1234567890
+      WEB_ORIGIN: http://127.0.0.1:3000
+      COLLAB_PLANNING_ENABLED: "true"
+      RAVEN_COLLAB_TEST_DB: disposable-browser-ci
+      RAVEN_BROWSER_FIXTURE_FILE: ${{ runner.temp }}/raven-browser-fixture.json
+      RAVEN_BROWSER_OUTPUT: ${{ runner.temp }}/raven-browser-output
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - run: npx prisma migrate deploy
+      - run: npx tsx scripts/collab-browser-fixture.ts
+      - run: npm run build
+      - run: pip install playwright==1.56.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Real browser and API workflow
+        shell: bash
+        run: |
+          npm run start:api > "$RUNNER_TEMP/raven-api.log" 2>&1 &
+          api_pid=$!
+          npm run start:web -- --hostname 127.0.0.1 > "$RUNNER_TEMP/raven-web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true; rm -f "$RAVEN_BROWSER_FIXTURE_FILE"' EXIT
+          for attempt in {1..60}; do
+            if curl -fsS http://127.0.0.1:4000/api/health >/dev/null && curl -fsS http://127.0.0.1:3000/collabs >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3000/api/health >/dev/null
+          python scripts/collab-browser-smoke.py
+      - name: Upload fixture-only screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: raven-browser-smoke-screenshots
+          path: ${{ runner.temp }}/raven-browser-output
+          if-no-files-found: ignore

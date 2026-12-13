@@ -27,6 +27,8 @@ import { collabReadiness } from "../services/collabs/readiness.service.js";
 
 const router = Router();
 const adminRouter = Router();
+// Prevent caching private workspace records or stale public draw receipts.
+for(const r of [router,adminRouter])r.use((_req,res,next)=>{res.setHeader("Cache-Control","no-store");next();});
 const uuid = z.string().uuid();
 const amount = z.number().int().min(0).max(1000000);
 const amounts = z.object({ gtd: amount, fcfs: amount }).strict().refine(v => v.gtd + v.fcfs > 0);
