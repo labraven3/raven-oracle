@@ -30,3 +30,25 @@ test("draw is deterministic, order independent, distinct across tiers and binds 
   assert.throws(()=>selectProtectedWinners(entries.slice(1),commitment,seed,2,4),/SNAPSHOT_MISMATCH/);
   assert.throws(()=>snapshotCommitment([...entries,entries[0]!]),/INVALID_DRAW_SNAPSHOT/);
 });
+
+
+import { Wallet } from "ethers";
+import { normalizeProofAddress, verifyBoundWalletProof } from "./wallet-proof-policy.js";
+import { collabTermsHash } from "./partner-policy.js";
+test("EVM EIP-191 proof binds exact chain, target, campaign and signer",async()=>{
+  const wallet=Wallet.createRandom();
+  const other=Wallet.createRandom();
+  const address=normalizeProofAddress("eip155:1",wallet.address);
+  const base={origin:"https://ravenoracle.xyz",campaignId:"c",entryId:"e",userId:"u",termsHash:"a".repeat(64),address,nonce:"n",expiresAt:new Date("2026-12-13T00:00:00Z"),mintChain:"eip155:1",mintAddress:other.address.toLowerCase()};
+  const message=walletChallengeMessage(base),sig=await wallet.signMessage(message);
+  assert.equal(verifyBoundWalletProof(base.mintChain,address,message,sig),true);
+  assert.equal(verifyBoundWalletProof(base.mintChain,other.address.toLowerCase(),message,sig),false);
+  assert.equal(verifyBoundWalletProof("eip155:8453",address,walletChallengeMessage({...base,mintChain:"eip155:8453"}),sig),false);
+  assert.equal(verifyBoundWalletProof(base.mintChain,address,walletChallengeMessage({...base,mintAddress:address}),sig),false);
+  assert.equal(verifyBoundWalletProof(null,address,message,sig),false);
+  assert.throws(()=>normalizeProofAddress("eip155:1","1".repeat(32)));
+  assert.throws(()=>normalizeProofAddress("eip155:1","0x"+"0".repeat(40)));
+  const t={id:"a",projectId:"p",proposedById:"m",communityId:"c",communityName:"DAO",communityUrl:"https://example.org",gtd:1,fcfs:2,campaignPolicy:"raven-protected-v1"};
+  assert.notEqual(collabTermsHash(t),collabTermsHash({...t,mintChain:base.mintChain,mintAddress:base.mintAddress}));
+  assert.notEqual(collabTermsHash({...t,mintChain:base.mintChain,mintAddress:base.mintAddress}),collabTermsHash({...t,mintChain:"eip155:8453",mintAddress:base.mintAddress}));
+});

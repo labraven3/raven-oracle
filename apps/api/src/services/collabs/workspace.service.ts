@@ -56,12 +56,13 @@ export async function readWorkspace(projectId: string, userId: string) {
   return prisma.$transaction(async tx => {
     await lockProject(tx, projectId);
     const member = await membership(tx, projectId, userId, ["FOUNDER", "CM", "AUDITOR"]);
-    const [pools, agreements, members] = await Promise.all([
+    const [pools, agreements, members, mintTarget] = await Promise.all([
       tx.collabPool.findMany({ where: { projectId }, orderBy: { tier: "asc" } }),
       tx.collabAgreement.findMany({ where: { projectId }, orderBy: { createdAt: "desc" }, take: 100, include: { events: { orderBy: { createdAt: "asc" } }, acceptance: { select: { acceptedAt: true, termsHash: true } }, community: { select: { revokedAt: true } }, campaign: { select: { id: true, opensAt: true, closesAt: true, status: true, _count: { select: { entries: true } } } } } }),
       member.role === "FOUNDER" ? tx.collabMembership.findMany({ where: { projectId }, select: { userId: true, role: true, createdAt: true } }) : Promise.resolve([]),
+      tx.collabMintTarget.findUnique({where:{projectId},select:{chain:true,address:true,reviewedAt:true}}),
     ]);
-    return { role: member.role, pools, agreements, members };
+    return { role: member.role, pools, agreements, members, mintTarget };
   });
 }
 
@@ -123,7 +124,8 @@ export async function propose(projectId: string, actorId: string, input: Proposa
     }
     const community = await lockCommunity(tx, input.communityId);
     await ensureIndependentPartner(tx, projectId, actorId, community.representativeId);
-    const created = await tx.collabAgreement.create({ data: { projectId, proposedById: actorId, ...input, communityName: community.name, communityUrl: community.officialUrl, campaignPolicy: PROTECTED_POLICY } });
+    const target=await tx.collabMintTarget.findUnique({where:{projectId}});
+    const created = await tx.collabAgreement.create({ data: { projectId, proposedById: actorId, ...input, communityName: community.name, communityUrl: community.officialUrl, campaignPolicy: PROTECTED_POLICY, mintChain:target?.chain??null, mintAddress:target?.address??null } });
     await audit(tx, projectId, actorId, "Verified community collaboration proposed", { agreementId: created.id, communityId: community.id, termsHash: collabTermsHash(created) });
     return created;
   });

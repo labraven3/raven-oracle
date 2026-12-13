@@ -5,7 +5,7 @@ import { env } from "../../config/env.js";
 import { CollabError, lockProject, activeUser, lockCommunity, ensureIndependentPartner } from "./workspace.service.js";
 import { campaignIsOpen, participantAllowed } from "./protected-policy.js";
 import { collabTermsHash } from "./partner-policy.js";
-import { decodeSolanaAddress, verifySolanaProof, walletChallengeMessage } from "./wallet-proof-policy.js";
+import { normalizeProofAddress, verifyBoundWalletProof, walletChallengeMessage } from "./wallet-proof-policy.js";
 type Tx=Prisma.TransactionClient;
 function fail(status:number,code:string):never {throw new CollabError(status,code);}
 async function context(tx:Tx,campaignId:string,userId:string,projectId:string) {
@@ -30,17 +30,18 @@ async function projectFor(campaignId:string) {
   return c.agreement.projectId;
 }
 export async function issueWalletChallenge(campaignId:string,userId:string,address:string) {
-  try{decodeSolanaAddress(address);}catch{fail(400,"INVALID_SOLANA_ADDRESS");}
   const projectId=await projectFor(campaignId);
   return prisma.$transaction(async tx=>{
     const entry=await context(tx,campaignId,userId,projectId);
+    const {mintChain,mintAddress}=entry.campaign.agreement;
+    try{address=normalizeProofAddress(mintChain,address);}catch{fail(400,"INVALID_WALLET_ADDRESS_FOR_MINT_CHAIN");}
     if(entry.walletProof)fail(409,"WALLET_ALREADY_LOCKED");
     const now=new Date(), expiresAt=new Date(Math.min(now.getTime()+300000,entry.campaign.closesAt.getTime()));
     if(expiresAt<=now)fail(409,"CAMPAIGN_NOT_OPEN");
     const recent=await tx.protectedWalletChallenge.count({where:{entryId:entry.id,createdAt:{gte:new Date(now.getTime()-300000)}}});
     if(recent>=5)fail(429,"TOO_MANY_WALLET_CHALLENGES");
     const nonce=randomBytes(32).toString("hex");
-    const message=walletChallengeMessage({origin:new URL(env.WEB_ORIGIN).origin,campaignId,entryId:entry.id,userId,termsHash:entry.campaign.termsHash,address,nonce,expiresAt});
+    const message=walletChallengeMessage({origin:new URL(env.WEB_ORIGIN).origin,campaignId,entryId:entry.id,userId,termsHash:entry.campaign.termsHash,address,nonce,expiresAt,mintChain,mintAddress});
     const c=await tx.protectedWalletChallenge.create({data:{entryId:entry.id,address,message,nonce,createdAt:now,expiresAt}});
     return {id:c.id,address:c.address,message:c.message,expiresAt:c.expiresAt};
   });
@@ -56,7 +57,7 @@ export async function confirmWalletProof(campaignId:string,userId:string,challen
     const c=await tx.protectedWalletChallenge.findFirst({where:{id:challengeId,entryId:entry.id}});
     if(!c)fail(404,"CHALLENGE_NOT_FOUND");
     if(c.expiresAt<=new Date())fail(409,"CHALLENGE_EXPIRED");
-    if(!verifySolanaProof(c.address,c.message,signature))fail(403,"INVALID_WALLET_SIGNATURE");
+    if(!verifyBoundWalletProof(entry.campaign.agreement.mintChain,c.address,c.message,signature))fail(403,"INVALID_WALLET_SIGNATURE");
     if(await tx.protectedWalletProof.findUnique({where:{campaignId_address:{campaignId,address:c.address}}}))fail(409,"WALLET_ALREADY_ENTERED");
     const verifiedAt=new Date();
     if(c.expiresAt<=verifiedAt||entry.campaign.closesAt<=verifiedAt)fail(409,"CHALLENGE_EXPIRED");

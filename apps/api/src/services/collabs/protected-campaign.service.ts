@@ -32,7 +32,7 @@ async function guildMembership(guildId: string, discordId: string): Promise<Date
 
 const publicSelect = {
   id: true, opensAt: true, closesAt: true, status: true, policyVersion: true, termsHash: true,
-  agreement: { select: { gtd: true, fcfs: true, communityName: true, workspace: { select: { project: { select: { name: true } } } } } },
+  agreement: { select: { gtd: true, fcfs: true, mintChain:true, mintAddress:true, communityName: true, workspace: { select: { project: { select: { name: true } } } } } },
   _count: { select: { entries: true } },
 } satisfies Prisma.ProtectedCollabCampaignSelect;
 

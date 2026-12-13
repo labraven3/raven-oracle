@@ -11,6 +11,8 @@ import { issueWalletChallenge, confirmWalletProof } from "../services/collabs/wa
 
 import { readPublicDrawReceipt } from "../services/collabs/snapshot.service.js";
 
+import { reviewMintTarget } from "../services/collabs/mint-target.service.js";
+
 const router = Router();
 const adminRouter = Router();
 const uuid = z.string().uuid();
@@ -48,7 +50,7 @@ router.post("/campaigns/:campaignId/register", wrap(req => {
 }));
 router.post("/campaigns/:campaignId/wallet/challenge", wrap(req => issueWalletChallenge(uuid.parse(req.params.campaignId), actor(req), z.object({address:z.string().trim().min(32).max(44)}).strict().parse(req.body).address)));
 router.post("/campaigns/:campaignId/wallet/confirm", wrap(req => {
-  const body=z.object({challengeId:uuid,signature:z.string().regex(/^[a-f0-9]{128}$/)}).strict().parse(req.body);
+  const body=z.object({challengeId:uuid,signature:z.string().regex(/^(?:[a-f0-9]{128}|0x[a-f0-9]{130})$/)}).strict().parse(req.body);
   return confirmWalletProof(uuid.parse(req.params.campaignId),actor(req),body.challengeId,body.signature);
 }));
 router.get("/communities", wrap(req => directory(z.string().trim().max(120).parse(req.query.q ?? ""))));
@@ -74,6 +76,7 @@ router.post("/workspaces/:projectId/proposals/:agreementId/decision", wrap(req =
   return decide(uuid.parse(req.params.projectId), uuid.parse(req.params.agreementId), actor(req), decision);
 }));
 adminRouter.use(enabled, requireAdminAuth);
+adminRouter.post("/workspaces/:projectId/mint-target",wrap(req=>reviewMintTarget(uuid.parse(req.params.projectId),actor(req),z.object({chain:z.string().regex(/^(?:solana:mainnet|eip155:[1-9][0-9]{0,14})$/),address:z.string().trim().min(32).max(44),verificationNote:z.string().trim().min(20).max(1000)}).strict().parse(req.body))));
 adminRouter.post("/communities", wrap(req => verifyCommunity(actor(req), z.object({ name: z.string().trim().min(1).max(120), officialUrl: z.string().url().max(500).refine(value => { try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; } }), discordGuildId: z.string().regex(/^[0-9]{17,20}$/), representativeId: uuid, verificationNote: z.string().trim().min(20).max(1000) }).strict().parse(req.body))));
 adminRouter.post("/communities/:communityId/revoke", wrap(req => revokeCommunity(actor(req), uuid.parse(req.params.communityId), z.object({ reason: z.string().trim().min(10).max(1000) }).strict().parse(req.body).reason)));
 adminRouter.post("/workspaces/:projectId/provision", wrap(req => {

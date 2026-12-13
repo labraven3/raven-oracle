@@ -2,7 +2,7 @@ import { prisma } from "../../lib/prisma.js";
 import { CollabError,lockProject,lockCommunity,ensureIndependentPartner } from "./workspace.service.js";
 import { collabTermsHash } from "./partner-policy.js";
 import { PROTECTED_POLICY,joinedBeforeCutoff,participantAllowed } from "./protected-policy.js";
-import { verifySolanaProof,walletChallengeMessage } from "./wallet-proof-policy.js";
+import { verifyBoundWalletProof,walletChallengeMessage } from "./wallet-proof-policy.js";
 import { env } from "../../config/env.js";
 import { buildSnapshot,canFreeze,fixedBeaconPlan,MAX_CANDIDATES,walletCommitment,QUICKNET } from "./snapshot-policy.js";
 
@@ -40,8 +40,8 @@ export async function freezeProtectedSnapshot(campaignId:string){
       if(row.user.socialAccounts.length!==1||row.user.socialAccounts[0]?.providerAccountId!==row.discordAccountId)continue;
       if(row.verifiedAt<c.opensAt||row.verifiedAt>=c.closesAt||!joinedBeforeCutoff(row.guildJoinedAt,c.opensAt))continue;
       if(proof.verifiedAt<row.createdAt||proof.verifiedAt>=c.closesAt||proof.verifiedAt<ch.createdAt||proof.verifiedAt>=ch.expiresAt||ch.entryId!==row.id||ch.address!==proof.address)fail(409,"INCONSISTENT_WALLET_PROOF");
-      const expected=walletChallengeMessage({origin:new URL(env.WEB_ORIGIN).origin,campaignId,entryId:row.id,userId:row.userId,termsHash:c.termsHash,address:proof.address,nonce:ch.nonce,expiresAt:ch.expiresAt});
-      if(ch.message!==expected||!verifySolanaProof(proof.address,expected,proof.signature))fail(409,"INCONSISTENT_WALLET_PROOF");
+      const expected=walletChallengeMessage({origin:new URL(env.WEB_ORIGIN).origin,campaignId,entryId:row.id,userId:row.userId,termsHash:c.termsHash,address:proof.address,nonce:ch.nonce,expiresAt:ch.expiresAt,mintChain:a.mintChain,mintAddress:a.mintAddress});
+      if(ch.message!==expected||!verifyBoundWalletProof(a.mintChain,proof.address,expected,proof.signature))fail(409,"INCONSISTENT_WALLET_PROOF");
       candidates.push({id:row.id,wallet:walletCommitment(campaignId,row.id,proof.address,ch.nonce)});
     }
     const frozenAt=new Date();
