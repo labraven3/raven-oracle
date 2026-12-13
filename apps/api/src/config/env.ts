@@ -7,6 +7,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
   API_BIND_HOST: z.string().min(1).optional(),
+  RAVEN_STAGING_MODE: z.enum(["true","false"]).default("false"),
   COLLAB_PLANNING_ENABLED: z.enum(["true", "false"]).default("false"),
   COLLAB_SNAPSHOT_ENABLED: z.enum(["true", "false"]).default("false"),
   COLLAB_AI_DRAFT_ENABLED: z.enum(["true","false"]).default("false"),
@@ -42,6 +43,14 @@ if (!parsedEnv.success) {
 }
 
 export const env = parsedEnv.data;
+
+if(env.RAVEN_STAGING_MODE==="true"){
+  const db=new URL(env.DATABASE_URL??"invalid:");
+  const origin=new URL(env.WEB_ORIGIN);
+  if(db.hostname!=="db"||db.port!=="5432"||db.pathname!=="/raven_collab_staging"||db.username!=="raven_staging"||origin.protocol!=="https:"||origin.origin!==env.WEB_ORIGIN||["ravenoracle.xyz","www.ravenoracle.xyz"].includes(origin.hostname)||env.COLLAB_AI_DRAFT_ENABLED==="true"){
+    console.error("Staging isolation check failed.");process.exit(1);
+  }
+}
 
 if (env.NODE_ENV === "production") {
   const productionErrors: string[] = [];

@@ -15,7 +15,7 @@ Raven Oracle API
 Server: http://localhost:${env.PORT}
 Health: http://localhost:${env.PORT}/api/health
   `);
-  startAutomaticRaffleDrawWorker();
+  if(env.RAVEN_STAGING_MODE!=="true")startAutomaticRaffleDrawWorker();
   startProtectedSnapshotWorker();
   startCampaignRecoveryWorker();
   startDrawEvidenceWorker();

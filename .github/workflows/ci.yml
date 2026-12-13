@@ -21,7 +21,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run typecheck
-      - run: bash -n scripts/collab-local-preview.sh
+      - run: bash -n scripts/collab-local-preview.sh deploy/staging/staging.sh
+      - run: node --test deploy/staging/validate-env.test.mjs
       - run: python3 -m py_compile scripts/collab-browser-smoke.py
       - run: npx tsx --test apps/api/src/services/collabs/allocation-policy.test.ts apps/api/src/services/collabs/partner-policy.test.ts apps/api/src/services/collabs/protected-policy.test.ts apps/api/src/services/collabs/wallet-draw-policy.test.ts apps/api/src/services/collabs/snapshot-policy.test.ts apps/api/src/services/collabs/draw-evidence-policy.test.ts apps/api/src/services/collabs/settlement-policy.test.ts apps/api/src/services/collabs/mint-manifest-policy.test.ts apps/api/src/services/collabs/recovery-policy.test.ts apps/api/src/services/collabs/mint-root-policy.test.ts apps/api/src/services/collabs/intelligence-policy.test.ts apps/api/src/services/collabs/readiness-policy.test.ts
 
@@ -139,3 +140,34 @@ jobs:
           name: raven-browser-smoke-screenshots
           path: ${{ runner.temp }}/raven-browser-output
           if-no-files-found: ignore
+
+  staging-stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Start isolated staging stack
+        run: |
+          bash deploy/staging/staging.sh init https://staging.example.test
+          bash deploy/staging/staging.sh up
+          bash deploy/staging/staging.sh status
+          curl -fsSI http://127.0.0.1:3300/collabs | grep -i 'x-robots-tag: noindex, nofollow'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3300/api/collabs/workspaces)" = 401
+      - name: Backup and restore rehearsal on disposable CI database
+        run: |
+          bash deploy/staging/staging.sh backup "$RUNNER_TEMP/staging.dump"
+          export RAVEN_STAGING_ENV_FILE="$PWD/deploy/staging/.env.staging"
+          dc(){ docker compose --env-file "$RAVEN_STAGING_ENV_FILE" -f deploy/staging/compose.yml "$@"; }
+          dc exec -T db createdb -U raven_staging raven_restore_ci
+          dc exec -T db pg_restore -U raven_staging -d raven_restore_ci --exit-on-error < "$RUNNER_TEMP/staging.dump"
+          dc exec -T db psql -U raven_staging -d raven_restore_ci -Atc 'SELECT count(*) FROM "_prisma_migrations";' | grep -E '^[1-9][0-9]*$'
+      - name: Clean disposable stack
+        if: always()
+        run: |
+          if test -f deploy/staging/.env.staging; then
+            export RAVEN_STAGING_ENV_FILE="$PWD/deploy/staging/.env.staging"
+            docker compose --env-file "$RAVEN_STAGING_ENV_FILE" -f deploy/staging/compose.yml down -v
+          fi

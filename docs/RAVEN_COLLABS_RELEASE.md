@@ -55,3 +55,16 @@ Use a **fresh checkout** of the development branch on a machine with Node 24+, D
 
 ## Participant history
 The authenticated /collabs/my-registrations page shows the latest 100 of the caller's own registrations, including past campaign outcomes, their locked wallet, pseudonymous receipt reference and sealed proof access. It never returns other participants' private identity or wallet records. Revoked/deleted projects remain visible as historical records, but protected campaign and proof availability follow current access rules. The integration fixture verifies the awarded and non-awarded states and privacy projection.
+
+
+## Dedicated persistent staging stack
+The repository contains deploy/staging/compose.yml and a guarded launcher. On a separate staging host with Docker Compose, Node 24, curl and OpenSSL, run:
+```bash
+bash deploy/staging/staging.sh init https://YOUR-STAGING-HOST
+bash deploy/staging/staging.sh up
+bash deploy/staging/staging.sh status
+bash deploy/staging/staging.sh admin YOUR-STAGING-ADMIN-EMAIL
+```
+Use a fresh checkout and a distinct HTTPS hostname. The generated .env.staging file is ignored by Git and excluded from Docker build context. The launcher uses a dedicated Compose project, DB name and volume, with no published DB/API port and a loopback-only web port 3300. Configure a private/restricted TLS reverse proxy on the staging host, forwarding to 127.0.0.1:3300; no production DNS or proxy changes are automated. Set separate staging Discord credentials and the exact staging callback in the private configuration, then rerun up. Do not reuse production secrets. Stage startup checks database and origin, and staging CORS allows only the configured origin. Legacy automatic raffle draws and paid AI drafts are disabled. Mint target review is restricted to Ethereum Sepolia and Base Sepolia in this stack; Solana mainnet settlement is not a staging option. Noindex is not access control.
+The administrator bootstrap creates the first staging-only admin with a randomly generated password, refuses existing admins/emails, and prints the password once. Run privately, not in a recorded CI log. Do not share it. Use existing user OAuth login for separate founder/community test identities. Use `bash deploy/staging/staging.sh backup /private/path/staging.dump` for a private custom-format database backup; it refuses existing files. The CI staging-stack job exercises migration, proxied API, noindex, auth refusal, backup and a restore into a new disposable CI database. No destructive restore command is provided for the actual staging database. `stop` retains data. Independently review capacity, backups, TLS and isolation before exposing the host.
+The witness service template in deploy/witness is for a **different operator and host**. Install the script and service there, create the dedicated user, private key and data directory, restrict access, enable time sync, set the independent HTTPS reverse proxy, and authenticate its public key out of band. The staging Compose stack intentionally does not include the witness. Neither stack has been deployed by this change.
