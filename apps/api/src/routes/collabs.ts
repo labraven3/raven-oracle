@@ -13,6 +13,8 @@ import { readPublicDrawReceipt } from "../services/collabs/snapshot.service.js";
 
 import { reviewMintTarget } from "../services/collabs/mint-target.service.js";
 
+import { founderAllowlist } from "../services/collabs/settlement.service.js";
+
 const router = Router();
 const adminRouter = Router();
 const uuid = z.string().uuid();
@@ -60,6 +62,7 @@ router.post("/partner/:projectId/:agreementId/accept", wrap(req => {
   return acceptProposal(actor(req), uuid.parse(req.params.projectId), uuid.parse(req.params.agreementId), termsHash);
 }));
 router.get("/workspaces", wrap(req => listWorkspaces(actor(req))));
+router.get("/workspaces/:projectId/allowlist",wrap(req=>founderAllowlist(uuid.parse(req.params.projectId),actor(req))));
 router.get("/workspaces/:projectId", wrap(req => readWorkspace(uuid.parse(req.params.projectId), actor(req))));
 router.post("/workspaces/:projectId/budget", wrap(req => {
   const { gtd, fcfs } = amounts.parse(req.body);

@@ -9,6 +9,7 @@ const envSchema = z.object({
   COLLAB_PLANNING_ENABLED: z.enum(["true", "false"]).default("false"),
   COLLAB_SNAPSHOT_ENABLED: z.enum(["true", "false"]).default("false"),
   COLLAB_EVIDENCE_ENABLED: z.enum(["true", "false"]).default("false"),
+  COLLAB_SETTLEMENT_ENABLED: z.enum(["true", "false"]).default("false"),
   COLLAB_WITNESS_URL: z.string().url().optional(),
   COLLAB_WITNESS_PUBLIC_KEY: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   WEB_ORIGIN: z.string().url("WEB_ORIGIN must be a valid URL").default("http://localhost:3000"),

@@ -146,6 +146,11 @@ export async function decide(projectId: string, agreementId: string, actorId: st
       if (agreement.state === "RESERVED") return agreement;
       if (agreement.campaignPolicy !== PROTECTED_POLICY) fail(409, "NEW_PROTECTED_TERMS_REQUIRED");
     }
+    if (agreement.state === "SETTLED") fail(409, "AGREEMENT_SETTLED");
+    if (decision === "CANCEL" && agreement.state === "RESERVED" && agreement.mintChain) {
+      const campaign=await tx.protectedCollabCampaign.findUnique({where:{agreementId}});
+      if(campaign && campaign.closesAt<=new Date()) fail(409,"BOUND_CAMPAIGN_CANCELLATION_LOCKED");
+    }
     if (decision === "CANCEL" && agreement.state === "CANCELLED") return agreement;
     if (agreement.state === "CANCELLED") fail(409, "AGREEMENT_CANCELLED");
     // Reservation requires independent acceptance; it still does not grant mint rights.

@@ -16,7 +16,7 @@ export async function freezeProtectedSnapshot(campaignId:string){
   return prisma.$transaction(async tx=>{
     await lockProject(tx,pre.agreement.projectId);
     const c=await tx.protectedCollabCampaign.findUnique({where:{id:campaignId},include:{agreement:{include:{acceptance:true}},drawSnapshot:true}});
-    if(!c||c.status!=="OPEN"||c.agreement.state!=="RESERVED"||!c.agreement.communityId)fail(409,"CAMPAIGN_NOT_AVAILABLE");
+    if(!c||c.status!=="OPEN"||!["RESERVED","SETTLED"].includes(c.agreement.state)||!c.agreement.communityId)fail(409,"CAMPAIGN_NOT_AVAILABLE");
     if(c.drawSnapshot)return c.drawSnapshot;
     const a=c.agreement;
     const community=await lockCommunity(tx,c.agreement.communityId);
@@ -53,12 +53,12 @@ export async function freezeProtectedSnapshot(campaignId:string){
 export async function readPublicDrawReceipt(campaignId:string){
   const c=await prisma.protectedCollabCampaign.findUnique({
     where:{id:campaignId},
-    select:{id:true,status:true,closesAt:true,termsHash:true,drawSnapshot:true,drawEvidence:true,agreement:{select:{state:true,gtd:true,fcfs:true,community:{select:{revokedAt:true}},workspace:{select:{project:{select:{status:true,deletedAt:true}}}}}}}
+    select:{id:true,status:true,closesAt:true,termsHash:true,drawSnapshot:true,drawEvidence:true,settlement:{select:{receiptHash:true,evidenceHash:true,algorithmVersion:true,excludedEntryIds:true,gtdCount:true,fcfsCount:true,releasedGtd:true,releasedFcfs:true,settledAt:true,awards:{select:{entryId:true,tier:true}}}},agreement:{select:{state:true,gtd:true,fcfs:true,community:{select:{revokedAt:true}},workspace:{select:{project:{select:{status:true,deletedAt:true}}}}}}}
   });
   if(!c)fail(404,"CAMPAIGN_NOT_AVAILABLE");
   const plan=fixedBeaconPlan(c.closesAt);
   const now=new Date();
   const blocked=c.status==="CANCELLED"||c.agreement.state!=="RESERVED"||!c.agreement.community||!!c.agreement.community.revokedAt||c.agreement.workspace.project.status!=="APPROVED"||!!c.agreement.workspace.project.deletedAt;
-  const stage=blocked?"UNAVAILABLE":c.drawSnapshot?"SNAPSHOT_FROZEN":now<c.closesAt?"REGISTRATION_OPEN":now>plan.freezeBy?"FREEZE_WINDOW_MISSED":"AWAITING_SNAPSHOT";
-  return {campaignId:c.id,stage,termsHash:c.termsHash,closesAt:c.closesAt,gtd:c.agreement.gtd,fcfs:c.agreement.fcfs,plan,beaconPublicKey:QUICKNET.publicKey,beaconScheme:QUICKNET.scheme,snapshot:c.drawSnapshot,evidence:c.drawEvidence,externalAnchorVerified:Boolean(c.drawEvidence),beaconSignatureVerified:Boolean(c.drawEvidence),awardsEnabled:false};
+  const stage=blocked?"UNAVAILABLE":c.settlement?"SETTLED":c.drawSnapshot?"SNAPSHOT_FROZEN":now<c.closesAt?"REGISTRATION_OPEN":now>plan.freezeBy?"FREEZE_WINDOW_MISSED":"AWAITING_SNAPSHOT";
+  return {campaignId:c.id,stage,termsHash:c.termsHash,closesAt:c.closesAt,gtd:c.agreement.gtd,fcfs:c.agreement.fcfs,plan,beaconPublicKey:QUICKNET.publicKey,beaconScheme:QUICKNET.scheme,snapshot:c.drawSnapshot,evidence:c.drawEvidence,settlement:c.settlement,externalAnchorVerified:Boolean(c.drawEvidence),beaconSignatureVerified:Boolean(c.drawEvidence),awardsEnabled:false};
 }
