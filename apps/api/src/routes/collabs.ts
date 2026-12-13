@@ -9,7 +9,7 @@ import { listProtectedCampaigns, protectedCampaign, registerProtectedInterest } 
 
 import { issueWalletChallenge, confirmWalletProof } from "../services/collabs/wallet-proof.service.js";
 
-import { readPublicDrawReceipt } from "../services/collabs/snapshot.service.js";
+import { readPublicDrawReceipt,pendingWitnessReceipts } from "../services/collabs/snapshot.service.js";
 
 import { reviewMintTarget } from "../services/collabs/mint-target.service.js";
 
@@ -44,6 +44,7 @@ const wrap = (handler: (req: Request) => Promise<unknown>) => async (req: Reques
   }
 };
 // Public receipt: pseudonymous candidate IDs and salted commitments only.
+router.get("/witness/pending",enabled,wrap(()=>pendingWitnessReceipts()));
 router.get("/proofs/:campaignId", enabled, wrap(req => readPublicDrawReceipt(uuid.parse(req.params.campaignId))));
 router.use(enabled, requireUserAuth, requireActiveAccount);
 router.get("/campaigns", wrap(() => listProtectedCampaigns()));

@@ -50,6 +50,10 @@ export async function freezeProtectedSnapshot(campaignId:string){
     return tx.protectedDrawSnapshot.create({data:{campaignId,...snapshot}});
   },{isolationLevel:"Serializable",maxWait:10000,timeout:30000});
 }
+export async function pendingWitnessReceipts(){
+  const now=new Date();
+  return prisma.protectedDrawSnapshot.findMany({where:{beaconAt:{gte:new Date(now.getTime()+300000)},campaign:{status:"OPEN",agreement:{state:"RESERVED",community:{revokedAt:null},workspace:{project:{status:"APPROVED",deletedAt:null}}}}},select:{campaignId:true,receiptHash:true,beaconRound:true,beaconAt:true,frozenAt:true},orderBy:{beaconAt:"asc"},take:100});
+}
 export async function readPublicDrawReceipt(campaignId:string){
   const c=await prisma.protectedCollabCampaign.findUnique({
     where:{id:campaignId},

@@ -23,6 +23,7 @@ jobs:
         with:
           name: resolved-package-lock
           path: package-lock.json
+      - run: git diff -- package-lock.json
       - run: npm run build
       - run: npm run typecheck
       - run: npx tsx --test apps/api/src/services/collabs/allocation-policy.test.ts apps/api/src/services/collabs/partner-policy.test.ts apps/api/src/services/collabs/protected-policy.test.ts apps/api/src/services/collabs/wallet-draw-policy.test.ts apps/api/src/services/collabs/snapshot-policy.test.ts apps/api/src/services/collabs/draw-evidence-policy.test.ts apps/api/src/services/collabs/settlement-policy.test.ts
