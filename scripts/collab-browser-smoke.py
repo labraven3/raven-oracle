@@ -40,7 +40,16 @@ with sync_playwright() as p:
         headers = {"Authorization": "Bearer " + fixture[role]} if role else {}
         return ctx.request.fetch(BASE + "/api" + path, method=method, headers=headers, data=data)
 
+    desktop_guest, desktop_page = context(None)
+    visit(desktop_page, "/", "Every spot. Accounted for.")
+    expect(desktop_page.get_by_role("heading", name="Explore Raven 2.0")).to_be_visible()
+    expect(desktop_page.get_by_role("link", name="Open founder workspace", exact=False)).to_be_visible()
+    desktop_page.screenshot(path=str(output / "desktop-raven-2-home.png"), full_page=True)
+    desktop_guest.close()
     guest, page = context(None, 390, 844)
+    visit(page, "/", "Every spot. Accounted for.")
+    expect(page.get_by_role("heading", name="Explore Raven 2.0")).to_be_visible()
+    page.screenshot(path=str(output / "mobile-raven-2-home.png"), full_page=True)
     visit(page, "/collabs", "Every spot. Accounted for.")
     expect(page.get_by_role("navigation", name="Collaboration navigation")).to_be_visible()
     assert api(guest, "/health").json()["database"] == "connected"

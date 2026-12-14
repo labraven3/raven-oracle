@@ -461,6 +461,7 @@ export default function HomePage() {
   return (
     <div className={`min-h-screen ${light ? "bg-[#f6f7fb] text-slate-900" : "bg-[#09090d] text-zinc-100"}`}>
       <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10 lg:py-12">
+        {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA && <div className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs ${panel}`}><span className="font-semibold text-violet-500">Raven Oracle 2.0 · Staging preview</span><span className={muted}>Release {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA.slice(0,7)} · Separate test database · Live distribution disabled</span></div>}
         <section className={`relative overflow-hidden rounded-3xl border p-6 sm:p-10 lg:p-12 ${panel}`}>
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(139,92,246,.18),transparent_55%)]" />
           <div className="relative grid items-center gap-8 lg:grid-cols-[1.5fr_1fr]">

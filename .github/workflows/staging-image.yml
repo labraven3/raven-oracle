@@ -22,7 +22,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker build --platform linux/amd64 -f deploy/staging/Dockerfile -t raven-shared-ci:local .
+          docker build --platform linux/amd64 --build-arg RAVEN_RELEASE_SHA="$GITHUB_SHA" -f deploy/staging/Dockerfile -t raven-shared-ci:local .
           docker pull --platform linux/amd64 postgres:16-bookworm
           db=$(docker image inspect postgres:16-bookworm --format '{{index .RepoDigests 0}}')
           umask 077
@@ -30,6 +30,12 @@ jobs:
           dc(){ docker compose --env-file "$RUNNER_TEMP/shared.env" -f deploy/shared-host/compose.yml "$@"; }
           dc up -d --no-build --pull never --wait --wait-timeout 600
           curl -fsS http://127.0.0.1:3300/api/health
+          curl -fsS http://127.0.0.1:3300/ > "$RUNNER_TEMP/raven-home.html"
+          grep -Fq 'Raven Oracle 2.0' "$RUNNER_TEMP/raven-home.html"
+          grep -Fq 'Every spot.' "$RUNNER_TEMP/raven-home.html"
+          grep -Fq 'Open founder workspace' "$RUNNER_TEMP/raven-home.html"
+          grep -Fq 'Explore Raven 2.0' "$RUNNER_TEMP/raven-home.html"
+          grep -Fq "${GITHUB_SHA:0:7}" "$RUNNER_TEMP/raven-home.html"
           curl -fsSI http://127.0.0.1:3300/collabs | grep -i 'x-robots-tag: noindex, nofollow'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3300/api/collabs/workspaces)" = 401
           for pair in db:268435456 api:268435456 web:335544320; do
