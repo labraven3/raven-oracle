@@ -86,8 +86,8 @@ export default function SiteHeader() {
 
   return (
     <nav className={`ro-header sticky top-0 z-50 border-b backdrop-blur-xl ${theme==="light"?"border-slate-200 bg-white/90 text-slate-900":"border-white/10 bg-[#09090d]/90 text-zinc-100"}`} aria-label="Primary navigation">
-      <div className="mx-auto flex min-h-[72px] max-w-[1380px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 sm:px-6 lg:flex-nowrap lg:px-10 lg:py-0">
-        <Link href="/" className="shrink-0" aria-label="Raven Oracle home"><RavenLogo compact /><span className="ro-version ml-2 hidden rounded-md border border-violet-400/30 px-1.5 py-1 text-[9px] font-bold text-violet-500 sm:inline-block">2.0</span></Link>
+      <div className="mx-auto flex min-h-[64px] max-w-[1380px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 sm:px-6 lg:flex-nowrap lg:px-10 lg:py-0">
+        <Link href="/" className="shrink-0" aria-label="Raven Oracle home"><RavenLogo compact /></Link>
         <div className="order-3 min-w-0 basis-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:order-none lg:flex-1 lg:basis-auto">
           <div className="flex min-w-max items-center justify-start gap-2 lg:justify-center px-1 py-1 text-[12px] font-semibold sm:gap-6 sm:text-[14px] lg:gap-8">{nav.map(([href, label]) => <Link key={href} href={href} aria-current={pathname===href||(href==="/collabs"&&(pathname==="/collabs"||pathname.startsWith("/collabs/")))?"page":undefined} className={`whitespace-nowrap rounded-lg px-2.5 py-2 transition-colors ${(pathname===href||(href!=="/"&&pathname.startsWith(href+"/"))||(href==="/collabs"&&(pathname==="/collabs"||pathname.startsWith("/collabs/")))) ? (theme==="light"?"bg-violet-100 text-violet-700":"bg-violet-500/10 text-violet-300") : (theme==="light"?"text-slate-600 hover:text-violet-700":"text-zinc-400 hover:text-white")}`}>{label}</Link>)}</div>
         </div>

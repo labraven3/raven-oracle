@@ -13,7 +13,7 @@ export default function SiteFooter() {
           <div>
             <Link href="/" className="inline-flex"><RavenLogo compact /></Link>
             <p className="mt-4 max-w-xs text-xs leading-relaxed text-zinc-500 dark:text-zinc-300">
-              The collaboration layer for Web3 communities. Founder-controlled budgets, direct partnerships and recorded raffle results.
+              NFT raffles and direct collaborations between projects and communities.
             </p>
           </div>
 

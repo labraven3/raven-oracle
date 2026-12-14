@@ -6,7 +6,7 @@ import "./theme-fixes.css";
 import "./pro-polish.css";
 import "./og-premium.css";
 import "./raven-edition.css";
-import "./raven-motion.css";
+import "./raven-editorial.css";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import BrandSync from "@/components/BrandSync";
 import SiteChrome from "@/components/SiteChrome";

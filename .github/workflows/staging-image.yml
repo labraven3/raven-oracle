@@ -32,9 +32,9 @@ jobs:
           curl -fsS http://127.0.0.1:3300/api/health
           curl -fsS http://127.0.0.1:3300/ > "$RUNNER_TEMP/raven-home.html"
           grep -Fq 'Raven Oracle 2.0' "$RUNNER_TEMP/raven-home.html"
-          grep -Fq 'Every spot.' "$RUNNER_TEMP/raven-home.html"
+          grep -Fq 'A whitelist should' "$RUNNER_TEMP/raven-home.html"
           grep -Fq 'Open founder workspace' "$RUNNER_TEMP/raven-home.html"
-          grep -Fq 'Explore Raven 2.0' "$RUNNER_TEMP/raven-home.html"
+          grep -Fq 'The collaboration tools.' "$RUNNER_TEMP/raven-home.html"
           grep -Fq "${GITHUB_SHA:0:7}" "$RUNNER_TEMP/raven-home.html"
           curl -fsSI http://127.0.0.1:3300/collabs | grep -i 'x-robots-tag: noindex, nofollow'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3300/api/collabs/workspaces)" = 401

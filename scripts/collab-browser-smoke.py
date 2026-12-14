@@ -41,27 +41,25 @@ with sync_playwright() as p:
         return ctx.request.fetch(BASE + "/api" + path, method=method, headers=headers, data=data)
 
     desktop_guest, desktop_page = context(None)
-    visit(desktop_page, "/", "Every spot. Accounted for.")
-    expect(desktop_page.get_by_role("heading", name="Explore Raven 2.0")).to_be_visible()
+    visit(desktop_page, "/", "A whitelist should not be a favour.")
+    expect(desktop_page.get_by_role("heading", name="The collaboration tools.")).to_be_visible()
     expect(desktop_page.get_by_role("link", name="Open founder workspace", exact=False)).to_be_visible()
     desktop_page.screenshot(path=str(output / "desktop-raven-2-home.png"), full_page=True)
-    orbit = desktop_page.locator(".ro-counter-orbit")
-    assert orbit.evaluate("(el) => getComputedStyle(el).animationName") == "ro-counter-spin"
-    desktop_page.get_by_role("checkbox", name="Pause motion").check()
-    assert orbit.evaluate("(el) => getComputedStyle(el).animationName") == "none"
-    desktop_page.get_by_role("checkbox", name="Pause motion").uncheck()
+    assert desktop_page.locator(".ro-oracle-art, .ro-ticker, .ro-motion-toolbar").count() == 0
+    assert desktop_page.get_by_text("Phantom Nest", exact=False).count() == 0
     desktop_page.emulate_media(reduced_motion="reduce")
-    assert orbit.evaluate("(el) => getComputedStyle(el).animationName") == "none"
-    expect(desktop_page.get_by_role("heading", name="Every spot. Accounted for.", exact=True)).to_be_visible()
-    desktop_page.screenshot(path=str(output / "desktop-raven-reduced-motion.png"), full_page=True)
+    expect(desktop_page.get_by_role("heading", name="A whitelist should not be a favour.", exact=True)).to_be_visible()
+    desktop_page.get_by_role("button", name="Toggle color theme").click()
+    expect(desktop_page.locator("html")).to_have_attribute("data-theme", "light")
+    desktop_page.screenshot(path=str(output / "desktop-raven-editorial-light.png"), full_page=True)
     desktop_guest.close()
     guest, page = context(None, 390, 844)
-    visit(page, "/", "Every spot. Accounted for.")
-    expect(page.get_by_role("heading", name="Explore Raven 2.0")).to_be_visible()
+    visit(page, "/", "A whitelist should not be a favour.")
+    expect(page.get_by_role("heading", name="The collaboration tools.")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
     page.screenshot(path=str(output / "mobile-raven-2-home.png"), full_page=True)
-    visit(page, "/collabs", "Every spot. Accounted for.")
+    visit(page, "/collabs", "Make the agreement. Not a backroom deal.")
     expect(page.get_by_role("navigation", name="Collaboration navigation")).to_be_visible()
-    expect(page.get_by_role("checkbox", name="Pause motion")).to_be_visible()
     assert api(guest, "/health").json()["database"] == "connected"
     assert api(guest, "/collabs/workspaces").status == 401
     assert api(guest, "/admin/collabs/readiness").status == 401
@@ -86,8 +84,7 @@ with sync_playwright() as p:
     page.screenshot(path=str(output / "desktop-intelligence.png"), full_page=True)
 
     partner, partner_page = context("partner", 390, 844)
-    visit(partner_page, "/collabs/marketplace", "Partnerships, without middlemen.")
-    expect(partner_page.get_by_role("checkbox", name="Pause motion")).to_be_visible()
+    visit(partner_page, "/collabs/marketplace", "Find your next collaboration.")
     expect(partner_page.get_by_role("button", name="Apply for collaboration")).to_be_enabled(timeout=20000)
     partner_page.get_by_role("button", name="Apply for collaboration").click()
     expect(partner_page.get_by_text("Application recorded.", exact=False)).to_be_visible(timeout=20000)
