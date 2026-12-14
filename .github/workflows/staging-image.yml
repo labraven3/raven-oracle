@@ -1,0 +1,79 @@
+name: Staging immutable image
+on:
+  push:
+    branches: [feat/raven-collabs-premium-foundation]
+permissions:
+  contents: read
+concurrency:
+  group: raven-staging-image-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test same image under shared-host limits
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 -f deploy/staging/Dockerfile -t raven-shared-ci:local .
+          docker pull --platform linux/amd64 postgres:16-bookworm
+          db=$(docker image inspect postgres:16-bookworm --format '{{index .RepoDigests 0}}')
+          umask 077
+          printf 'APP_IMAGE=raven-shared-ci:local\nDB_IMAGE=%s\nSTAGING_ORIGIN=https://staging.example.test\nSTAGING_DB_PASSWORD=%s\nJWT_SECRET=%s\n' "$db" "$(openssl rand -hex 24)" "$(openssl rand -hex 48)" > "$RUNNER_TEMP/shared.env"
+          dc(){ docker compose --env-file "$RUNNER_TEMP/shared.env" -f deploy/shared-host/compose.yml "$@"; }
+          dc up -d --no-build --pull never --wait --wait-timeout 600
+          curl -fsS http://127.0.0.1:3300/api/health
+          curl -fsSI http://127.0.0.1:3300/collabs | grep -i 'x-robots-tag: noindex, nofollow'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3300/api/collabs/workspaces)" = 401
+          for pair in db:268435456 api:268435456 web:335544320; do
+            service=${pair%:*}; limit=${pair#*:}
+            id=$(dc ps -q "$service")
+            test "$(docker inspect --format '{{.HostConfig.Memory}}' "$id")" = "$limit"
+            test "$(docker inspect --format '{{.State.OOMKilled}}' "$id")" = false
+          done
+          dc exec -T api node -e "fetch('https://example.com',{signal:AbortSignal.timeout(3000)}).then(()=>process.exit(1)).catch(()=>process.exit(0))"
+          printf '%s\n' "$db" > "$RUNNER_TEMP/db-digest"
+      - name: Publish tested image and immutable release manifest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image=ghcr.io/labraven3/raven-oracle-staging
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          docker tag raven-shared-ci:local "$image:$GITHUB_SHA"
+          docker push "$image:$GITHUB_SHA"
+          app=$(docker image inspect "$image:$GITHUB_SHA" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$image@sha256:" | head -1)
+          db=$(cat "$RUNNER_TEMP/db-digest")
+          [[ "$app" =~ ^ghcr\.io/labraven3/raven-oracle-staging@sha256:[a-f0-9]{64}$ ]]
+          [[ "$db" =~ ^(docker\.io/library/)?postgres@sha256:[a-f0-9]{64}$ ]]
+          db="docker.io/library/postgres@${db#*@}"
+          printf 'APP_IMAGE=%s\nDB_IMAGE=%s\n' "$app" "$db" > "$RUNNER_TEMP/approved-release.env"
+          printf 'Source commit: %s\nApp: %s\nPostgres: %s\n' "$GITHUB_SHA" "$app" "$db" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: approved-release-${{ github.sha }}
+          path: ${{ runner.temp }}/approved-release.env
+          if-no-files-found: error
+      - name: Diagnose disposable test failure
+        if: failure()
+        run: |
+          if test -f "$RUNNER_TEMP/shared.env"; then
+            docker compose --env-file "$RUNNER_TEMP/shared.env" -f deploy/shared-host/compose.yml ps -a
+            docker compose --env-file "$RUNNER_TEMP/shared.env" -f deploy/shared-host/compose.yml logs --tail=60
+          fi
+      - name: Clean disposable stack
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/shared.env"; then
+            docker compose --env-file "$RUNNER_TEMP/shared.env" -f deploy/shared-host/compose.yml down -v
+            rm -f "$RUNNER_TEMP/shared.env"
+          fi
