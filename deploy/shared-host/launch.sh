@@ -35,14 +35,22 @@ case "${1:-}" in
     trap 'dc stop >/dev/null 2>&1 || true' ERR
     dc up -d --no-build --pull never --wait --wait-timeout 600
     ;;
+  maintenance)
+    dc stop web api migrate
+    dc up -d --no-build --pull never --wait --wait-timeout 180 db
+    ;;
   status) dc ps ;;
   stop) dc stop ;;
   admin)
     [[ $# == 2 ]] || exit 2
-    dc exec -T api node_modules/.bin/tsx deploy/staging/bootstrap-admin.ts "$2"
+    # Bootstrap is a maintenance operation: never compete with the running API/web.
+    [[ -z "$(dc ps -q --status running api web)" ]] || { echo "Stop staging web and API before admin bootstrap."; exit 1; }
+    [[ -n "$(dc ps -q --status running db)" ]] || { echo "Start the staging database only first."; exit 1; }
+    [[ "$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)" -ge 850000 ]] || { echo "Insufficient host memory for bootstrap"; exit 1; }
+    dc run --rm -T --no-deps --pull never admin "$2"
     ;;
   backup)
     dc exec -T db pg_dump -U raven_staging -d raven_collab_staging -Fc
     ;;
-  *) echo "Commands: pull, up, status, stop, admin EMAIL, backup"; exit 2 ;;
+  *) echo "Commands: pull, up, maintenance, status, stop, admin EMAIL, backup"; exit 2 ;;
 esac

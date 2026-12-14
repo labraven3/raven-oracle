@@ -1,0 +1,12 @@
+[Unit]
+Description=Start administrator-approved Raven staging release
+Wants=network-online.target
+After=network-online.target raven-staging-guard.service
+Requires=raven-staging-guard.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/raven-deploy-staging-only
+TimeoutStartSec=950
+Restart=no
+[Install]
+WantedBy=multi-user.target

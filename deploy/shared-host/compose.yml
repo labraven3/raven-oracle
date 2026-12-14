@@ -61,6 +61,19 @@ services:
     command: ["node_modules/.bin/prisma", "migrate", "deploy"]
     depends_on:
       db: {condition: service_healthy}
+  admin:
+    <<: *app
+    profiles: ["maintenance"]
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 0.5
+    environment:
+      <<: *api-env
+      NODE_OPTIONS: --max-old-space-size=320
+    entrypoint: ["node_modules/.bin/tsx", "deploy/staging/bootstrap-admin.ts"]
+    command: []
+    depends_on:
+      db: {condition: service_healthy}
   api:
     <<: *app
     mem_limit: 256m

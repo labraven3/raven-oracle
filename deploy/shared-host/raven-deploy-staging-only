@@ -28,6 +28,10 @@ as_staging(){ runuser -u raven-staging -- env -i HOME=/opt/raven-staging/home US
 as_staging systemctl --user start raven-docker.service
 # Never pull unreviewed images or accept a GitHub-provided command.
 run_launch(){ as_staging systemd-run --user --wait --pipe --collect --quiet --property=RuntimeMaxSec=700 "$dir/launch.sh" "$1"; }
+if curl -fsS --max-time 10 -o /dev/null http://127.0.0.1:3300/api/health; then
+  echo "Staging is already healthy; no restart requested"
+  exit 0
+fi
 run_launch up
 if ! prod || ! curl -fsS --max-time 15 -o /dev/null http://127.0.0.1:3300/api/health; then
   run_launch stop || true
