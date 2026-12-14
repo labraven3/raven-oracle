@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Root-owned fixed SSM entry point. No arguments, no shell sourced from staging.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+[[ "$(id -u)" == 0 && $# == 0 ]]
+[[ "$(id -u raven-staging)" == 1001 ]]
+[[ "$(awk -F: '$1=="raven-staging"{print $2":"$3}' /etc/subuid)" == 165536:65536 ]]
+[[ "$(awk -F: '$1=="raven-staging"{print $2":"$3}' /etc/subgid)" == 165536:65536 ]]
+dir=/opt/raven-staging/control
+for f in "$dir" "$dir/launch.sh" "$dir/guard.sha256" "$dir/approved-release.env" "$dir/staging.env" "$dir/compose.yml"; do
+  [[ ! -L "$f" && "$(stat -c %u "$f")" == 0 ]]
+  mode="$(stat -c %a "$f")"
+  (( (8#$mode & 022) == 0 ))
+done
+install -d -m 0700 /run/raven-staging-control
+exec 9>/run/raven-staging-control/deploy.lock
+flock -n 9 || { echo "Deployment already running"; exit 1; }
+systemctl is-active --quiet raven-staging-guard.service
+expected="$(cat "$dir/guard.sha256")"
+[[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+actual="$(nft -s list table inet raven_staging | sha256sum | cut -d' ' -f1)"
+[[ "$actual" == "$expected" ]] || { echo "Staging network guard mismatch"; exit 1; }
+prod(){ curl --resolve ravenoracle.xyz:443:127.0.0.1 -fsS --max-time 15 -o /dev/null https://ravenoracle.xyz/api/health; }
+prod
+systemctl start user-runtime-dir@1001.service user@1001.service
+as_staging(){ runuser -u raven-staging -- env -i HOME=/opt/raven-staging/home USER=raven-staging LOGNAME=raven-staging PATH=/opt/raven-staging/runtime/bin:/usr/bin:/bin XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus "$@"; }
+as_staging systemctl --user start raven-docker.service
+# Never pull unreviewed images or accept a GitHub-provided command.
+run_launch(){ as_staging systemd-run --user --wait --pipe --collect --quiet --property=RuntimeMaxSec=700 "$dir/launch.sh" "$1"; }
+run_launch up
+if ! prod || ! curl -fsS --max-time 15 -o /dev/null http://127.0.0.1:3300/api/health; then
+  run_launch stop || true
+  echo "Health verification failed; staging stopped"
+  exit 1
+fi
+echo "Approved staging release started; production and staging health checks passed"
