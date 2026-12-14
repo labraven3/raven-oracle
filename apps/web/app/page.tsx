@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import OracleVisual from "@/components/marketing/OracleVisual";
+import SignalArt from "@/components/marketing/SignalArt";
 import { API_BASE_URL } from "@/lib/api-config";
 import { useTheme } from "@/contexts/ThemeContext";
 
@@ -461,16 +462,17 @@ export default function HomePage() {
 
   return (
     <div className="ro-edition min-h-screen">
+      <div className="ro-ticker"><div className="ro-ticker-track">{[0,1].map(i=><div key={i} aria-hidden={i===1}><span>Raven Oracle 2.0 / Private preview</span><span>Founder-controlled budgets</span><span>Direct partnerships</span><span>Accountable allocation</span><span>Live distribution disabled</span></div>)}</div></div>
       <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10 lg:py-12">
         {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA && <div className="ro-release"><strong>RAVEN ORACLE 2.0 / PRIVATE PREVIEW</strong><span>Release {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA.slice(0,7)} · Isolated test database</span></div>}
-        <section className="ro-hero">
+        <section className="ro-hero ro-home-hero">
           <div className="ro-hero-copy"><p className="ro-kicker">Raven Oracle 2.0 / The collaboration layer</p><h1 className="ro-headline">Every spot.<br/> <span className="ro-gradient">Accounted for.</span></h1><p>Build communities, not gatekeepers. Founder-controlled whitelist budgets, direct partnerships and auditable allocation — in one connected workspace.</p><div className="ro-actions"><Link className="ro-btn" href="/collabs/workspace">Open founder workspace →</Link><Link className="ro-btn ro-btn-secondary" href="/collabs/marketplace">Explore marketplace ↗</Link></div><p className="mt-5 text-xs">Planning preview · Live distribution disabled</p><Link href="/projects/new" className="mt-3 inline-block text-sm font-semibold text-violet-300">Create a project →</Link><Link href="/collabs" className="ml-4 inline-block text-sm font-semibold text-violet-300">Collaboration overview →</Link></div>
           <OracleVisual/>
         </section>
         <div className="ro-strip"><span>Founder-controlled budgets</span><span>Direct community agreements</span><span>Auditable allocation</span><span>Multi-chain preview</span></div>
 
         <section aria-labelledby="raven-product-hub" className="mt-8">
-          <div className="mb-5"><p className="text-xs font-semibold uppercase tracking-widest text-violet-500">Product workspace</p><h2 id="raven-product-hub" className="ro-section-title mt-2 font-semibold">Explore Raven 2.0</h2><p className={`mt-2 text-sm ${muted}`}>Planning and discovery previews. Actual distribution remains feature-gated.</p></div>
+          <div className="mb-5"><p className="text-xs font-semibold uppercase tracking-widest text-violet-500">02 / Product workspace</p><h2 id="raven-product-hub" className="ro-section-title mt-2 font-semibold">Explore Raven 2.0</h2><p className={`mt-2 text-sm ${muted}`}>Planning and discovery previews. Actual distribution remains feature-gated.</p></div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[
               {name:"Raven Collabs",status:"Planning preview",description:"Direct founder and community offers, agreements and allocation requests.",href:"/collabs/marketplace",action:"Explore marketplace"},
@@ -479,7 +481,7 @@ export default function HomePage() {
               {name:"Raven Settlement",status:"Feature-gated",description:"Protected campaigns, participant receipts and allowlist workflows.",href:"/collabs/campaigns",action:"View campaigns"},
               {name:"Raven Intelligence",status:"Directory preview",description:"Discover verified communities and compare budget fit without paid AI calls.",href:"/collabs/intelligence",action:"Explore intelligence"},
               {name:"Raven Discover",status:"Existing platform",description:"Find projects, explore NFT raffles and review recorded results.",href:"/raffles",action:"Explore raffles"},
-            ].map((item,i)=><article key={item.name} className={`ro-card flex min-h-[235px] flex-col border p-6 sm:p-7 ${panel}`}><span className="ro-module-icon" aria-hidden="true">{["◇","⬡","◎","⌁","✧","⊕"][i]}</span><p className="text-xs font-medium text-violet-500">{item.status}</p><h3 className="mt-3 text-xl font-semibold">{item.name}</h3><p className={`mt-2 flex-1 text-sm leading-6 ${muted}`}>{item.description}</p><Link href={item.href} className="mt-5 text-sm font-semibold text-violet-500">{item.action} →</Link></article>)}
+            ].map((item,i)=><article key={item.name} className="ro-card ro-editorial-card"><SignalArt index={i}/><div className="ro-card-body"><p className="ro-section-index">{item.status}</p><h3 className="mt-3 font-semibold">{item.name}</h3><p className={`mt-2 flex-1 text-sm leading-6 ${muted}`}>{item.description}</p><Link href={item.href} className="ro-card-link">{item.action}<span className="ro-arrow" aria-hidden="true">↗</span></Link></div></article>)}
           </div>
           <div className={`ro-card mt-5 border p-6 ${panel}`}><p className="text-sm font-semibold">Staging and testing</p><p className={`mt-2 text-sm leading-6 ${muted}`}>An empty test database has no real projects or offers. User sign-in requires separate test provider credentials. Live protected settlement and mint testing are not yet enabled.</p><div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold text-violet-500"><Link href="/admin/login">Administrator login →</Link><Link href="/admin/collab-readiness">Readiness dashboard →</Link><Link href="/collabs/my-registrations">My registrations →</Link></div></div>
         </section>
