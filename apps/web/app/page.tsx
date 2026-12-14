@@ -180,7 +180,6 @@ function CollectionVisual({ collection }: { collection: Collection }) {
       <div className="absolute bottom-5 left-5 right-5 z-10">
         <div className="text-[9px] font-black uppercase tracking-[.18em] text-white/70">OG collection</div>
         <div className="mt-1 text-base font-black text-white sm:text-lg">{collection.name}</div>
-        <div className="re-utility-links"><Link href="/admin/login">Administrator login</Link><Link href="/admin/collab-readiness">Readiness dashboard</Link></div>
       </div>
     </div>
   );
@@ -523,10 +522,11 @@ export default function HomePage() {
 
         <section className="mt-12 " aria-labelledby="project-discovery">
           <div className="mb-5 flex items-end justify-between gap-3"><div><p className={`text-xs font-semibold uppercase tracking-widest ${light ? "text-violet-700" : "text-violet-300"}`}>Project directory</p><h2 id="project-discovery" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">NFT projects</h2></div><Link href="/projects" className={`text-sm font-semibold ${muted}`}>View all projects →</Link></div>
-          {visibleProjects.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visibleProjects.map(project => <ProjectCard key={project.id} project={project}/>)}</div> : <div className="re-empty"{loading ? "Loading projects…" : error ? "Project feed unavailable." : "No projects match your search."}</div>}
+          {visibleProjects.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visibleProjects.map(project => <ProjectCard key={project.id} project={project}/>)}</div> : <div className="re-empty">{loading ? "Loading projects…" : error ? "Project feed unavailable." : "No projects match your search."}</div>}
         </section>
 
         <section className="mt-12 re-legacy-showcase" aria-label="NFT collection showcase"><h2 className="mb-5 text-2xl font-semibold tracking-tight">Explore NFT culture</h2><OgShowcase /></section>
+        <div className="re-utility-links"><Link href="/admin/login">Administrator login</Link><Link href="/admin/collab-readiness">Readiness dashboard</Link></div>
       </div>
     </div>
   );
