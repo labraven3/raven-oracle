@@ -465,21 +465,36 @@ export default function HomePage() {
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(139,92,246,.18),transparent_55%)]" />
           <div className="relative grid items-center gap-8 lg:grid-cols-[1.5fr_1fr]">
             <div>
-              <p className={`text-xs font-semibold uppercase tracking-[.2em] ${light ? "text-violet-700" : "text-violet-300"}`}>The Web3 discovery platform</p>
-              <h1 className="mt-4 max-w-3xl text-4xl font-semibold leading-[1.06] tracking-tight sm:text-5xl lg:text-6xl">Discover more.<br/> <span className={light ? "text-violet-700" : "text-violet-300"}>Win fairly.</span></h1>
-              <p className={`mt-4 max-w-xl text-base leading-7 ${muted}`}>Explore NFT projects, enter raffles with clear requirements, and follow recorded results. Built for collectors and the communities behind every launch.</p>
+              <p className={`text-xs font-semibold uppercase tracking-[.2em] ${light ? "text-violet-700" : "text-violet-300"}`}>Raven Oracle 2.0 · Collaboration platform</p>
+              <h1 className="mt-4 max-w-3xl text-4xl font-semibold leading-[1.06] tracking-tight sm:text-5xl lg:text-6xl">Every spot.<br/> <span className={light ? "text-violet-700" : "text-violet-300"}>Accounted for.</span></h1>
+              <p className={`mt-4 max-w-xl text-base leading-7 ${muted}`}>Founder-controlled whitelist budgets, direct community collaborations and auditable distribution. Explore the new collaboration tools or discover NFT projects and raffles.</p>
               <div className="mt-7 flex flex-wrap gap-3">
-                <Link href="/raffles" className="rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-500">Explore raffles →</Link>
+                <Link href="/collabs/workspace" className="rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-500">Open founder workspace →</Link>
                 <Link href="/projects/new" className={`rounded-xl border px-5 py-3 text-sm font-semibold ${light ? "border-slate-300 hover:bg-slate-100" : "border-white/15 hover:bg-white/5"}`}>Create a project</Link>
               </div>
             </div>
             <div className={`rounded-2xl border p-5 sm:p-6 ${light ? "border-violet-200 bg-violet-50/80" : "border-violet-400/20 bg-[#151221]"}`}>
-              <p className={`text-xs font-semibold uppercase tracking-widest ${light ? "text-violet-700" : "text-violet-300"}`}>In development · Raven Collabs</p>
+              <p className={`text-xs font-semibold uppercase tracking-widest ${light ? "text-violet-700" : "text-violet-300"}`}>Raven Collabs · Planning preview</p>
               <h2 className="mt-3 text-2xl font-semibold tracking-tight">Every spot accounted for.</h2>
-              <p className={`mt-2 text-sm leading-6 ${muted}`}>Our next product is designed to protect founder-approved whitelist budgets and remove unauthorized distribution from collaboration workflows.</p>
-              <Link href="/collabs" className={`mt-5 inline-flex text-sm font-semibold ${light ? "text-violet-700" : "text-violet-300"}`}>Explore the vision →</Link>
+              <p className={`mt-2 text-sm leading-6 ${muted}`}>Review allocation budgets, request collaborations and inspect the resulting agreements. Live protected distribution requires additional provider and mint verification.</p>
+              <Link href="/collabs" className={`mt-5 inline-flex text-sm font-semibold ${light ? "text-violet-700" : "text-violet-300"}`}>Open collaboration overview →</Link>
             </div>
           </div>
+        </section>
+
+        <section aria-labelledby="raven-product-hub" className="mt-8">
+          <div className="mb-5"><p className="text-xs font-semibold uppercase tracking-widest text-violet-500">Product workspace</p><h2 id="raven-product-hub" className="mt-2 text-3xl font-semibold tracking-tight">Explore Raven 2.0</h2><p className={`mt-2 text-sm ${muted}`}>Planning and discovery previews. Actual distribution remains feature-gated.</p></div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              {name:"Raven Collabs",status:"Planning preview",description:"Direct founder and community offers, agreements and allocation requests.",href:"/collabs/marketplace",action:"Explore marketplace"},
+              {name:"Raven Guard",status:"Planning preview",description:"Separate guaranteed and FCFS budgets, role permissions and reviewed mint targets.",href:"/collabs/workspace",action:"Open workspace"},
+              {name:"Raven Identity",status:"Verification required",description:"Community inbox, verified representatives and account-linked eligibility.",href:"/collabs/partner",action:"Open community inbox"},
+              {name:"Raven Settlement",status:"Feature-gated",description:"Protected campaigns, participant receipts and allowlist workflows.",href:"/collabs/campaigns",action:"View campaigns"},
+              {name:"Raven Intelligence",status:"Directory preview",description:"Discover verified communities and compare budget fit without paid AI calls.",href:"/collabs/intelligence",action:"Explore intelligence"},
+              {name:"Raven Discover",status:"Existing platform",description:"Find projects, explore NFT raffles and review recorded results.",href:"/raffles",action:"Explore raffles"},
+            ].map(item=><article key={item.name} className={`flex min-h-[200px] flex-col rounded-2xl border p-5 sm:p-6 ${panel}`}><p className="text-xs font-medium text-violet-500">{item.status}</p><h3 className="mt-3 text-xl font-semibold">{item.name}</h3><p className={`mt-2 flex-1 text-sm leading-6 ${muted}`}>{item.description}</p><Link href={item.href} className="mt-5 text-sm font-semibold text-violet-500">{item.action} →</Link></article>)}
+          </div>
+          <div className={`mt-5 rounded-2xl border p-5 ${panel}`}><p className="text-sm font-semibold">Staging and testing</p><p className={`mt-2 text-sm leading-6 ${muted}`}>An empty test database has no real projects or offers. User sign-in requires separate test provider credentials. Live protected settlement and mint testing are not yet enabled.</p><div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold text-violet-500"><Link href="/admin/login">Administrator login →</Link><Link href="/admin/collab-readiness">Readiness dashboard →</Link><Link href="/collabs/my-registrations">My registrations →</Link></div></div>
         </section>
 
         <section aria-label="Discovery overview" className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
