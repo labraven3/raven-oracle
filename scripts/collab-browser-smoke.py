@@ -45,6 +45,15 @@ with sync_playwright() as p:
     expect(desktop_page.get_by_role("heading", name="Explore Raven 2.0")).to_be_visible()
     expect(desktop_page.get_by_role("link", name="Open founder workspace", exact=False)).to_be_visible()
     desktop_page.screenshot(path=str(output / "desktop-raven-2-home.png"), full_page=True)
+    orbit = desktop_page.locator(".ro-counter-orbit")
+    assert orbit.evaluate("(el) => getComputedStyle(el).animationName") == "ro-counter-spin"
+    desktop_page.get_by_role("checkbox", name="Pause motion").check()
+    assert orbit.evaluate("(el) => getComputedStyle(el).animationName") == "none"
+    desktop_page.get_by_role("checkbox", name="Pause motion").uncheck()
+    desktop_page.emulate_media(reduced_motion="reduce")
+    assert orbit.evaluate("(el) => getComputedStyle(el).animationName") == "none"
+    expect(desktop_page.get_by_role("heading", name="Every spot. Accounted for.", exact=True)).to_be_visible()
+    desktop_page.screenshot(path=str(output / "desktop-raven-reduced-motion.png"), full_page=True)
     desktop_guest.close()
     guest, page = context(None, 390, 844)
     visit(page, "/", "Every spot. Accounted for.")
@@ -52,6 +61,7 @@ with sync_playwright() as p:
     page.screenshot(path=str(output / "mobile-raven-2-home.png"), full_page=True)
     visit(page, "/collabs", "Every spot. Accounted for.")
     expect(page.get_by_role("navigation", name="Collaboration navigation")).to_be_visible()
+    expect(page.get_by_role("checkbox", name="Pause motion")).to_be_visible()
     assert api(guest, "/health").json()["database"] == "connected"
     assert api(guest, "/collabs/workspaces").status == 401
     assert api(guest, "/admin/collabs/readiness").status == 401
@@ -77,6 +87,7 @@ with sync_playwright() as p:
 
     partner, partner_page = context("partner", 390, 844)
     visit(partner_page, "/collabs/marketplace", "Partnerships, without middlemen.")
+    expect(partner_page.get_by_role("checkbox", name="Pause motion")).to_be_visible()
     expect(partner_page.get_by_role("button", name="Apply for collaboration")).to_be_enabled(timeout=20000)
     partner_page.get_by_role("button", name="Apply for collaboration").click()
     expect(partner_page.get_by_text("Application recorded.", exact=False)).to_be_visible(timeout=20000)

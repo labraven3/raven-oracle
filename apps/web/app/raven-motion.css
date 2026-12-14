@@ -1,0 +1,86 @@
+/* Black Signal / motion edition. Native CSS; no runtime animation dependency. */
+.ro-motion-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0;color:var(--ro-muted);font:10px/1.5 ui-monospace,monospace;letter-spacing:.12em}
+.ro-motion-control{display:inline-flex;align-items:center;gap:8px;min-height:44px;position:relative;cursor:pointer;letter-spacing:0;font:12px/1.3 Arial,sans-serif;color:var(--ro-muted)}
+.ro-motion-control input{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0;width:100%;height:100%}
+.ro-motion-switch{width:33px;height:19px;display:inline-flex;align-items:center;padding:3px;border:1px solid var(--ro-line);background:var(--ro-panel);border-radius:99px;pointer-events:none}
+.ro-motion-switch::after{content:"";width:11px;height:11px;background:var(--ro-violet);border-radius:50%;transition:transform .2s ease}
+.ro-motion-pause:checked+.ro-motion-switch::after{transform:translateX(13px)}
+.ro-motion-pause:focus-visible+.ro-motion-switch{outline:2px solid var(--ro-violet);outline-offset:4px}
+@keyframes ro-arrive{from{opacity:.25;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+@keyframes ro-copy-rise{from{opacity:.22;transform:translateY(32px)}to{opacity:1;transform:translateY(0)}}
+@keyframes ro-visual-arrive{from{opacity:.12;transform:translateX(24px) scale(.94)}to{opacity:1;transform:translateX(0) scale(1)}}
+@keyframes ro-sweep{from{transform:translateX(-125%) skewX(-18deg)}to{transform:translateX(175%) skewX(-18deg)}}
+@keyframes ro-star-drift{from{transform:translate3d(0,-15px,0);opacity:.44}to{transform:translate3d(0,16px,0);opacity:.86}}
+@keyframes ro-wing-left{50%{transform:rotate(-3deg) translateY(-2px)}}
+@keyframes ro-wing-right{50%{transform:rotate(3deg) translateY(-2px)}}
+@keyframes ro-energy{50%{transform:scale(1.09);opacity:.65}}
+@keyframes ro-counter-spin{to{transform:rotate(-360deg)}}
+@keyframes ro-ping{0%{transform:scale(.8);opacity:.44}100%{transform:scale(1.7);opacity:0}}
+@keyframes ro-node-breathe{50%{opacity:.22}}
+@keyframes ro-fill-meter{from{transform:scaleX(.04)}to{transform:scaleX(1)}}
+@keyframes ro-scroll-enter{from{opacity:.58;translate:0 22px}to{opacity:1;translate:0 0}}
+@keyframes ro-art-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.ro-edition .ro-hero-copy>.ro-kicker{animation:ro-arrive .55s cubic-bezier(.2,.8,.2,1) backwards}
+.ro-edition .ro-headline-line{display:inline-block;animation:ro-copy-rise .83s cubic-bezier(.16,1,.3,1) .10s backwards;max-width:100%}
+.ro-edition .ro-headline-line.ro-gradient{animation-delay:.24s}
+.ro-edition .ro-hero-copy>p:not(.ro-kicker){animation:ro-arrive .65s cubic-bezier(.2,.8,.2,1) .36s backwards}
+.ro-edition .ro-hero-copy>.ro-actions{animation:ro-arrive .65s cubic-bezier(.2,.8,.2,1) .48s backwards}
+.ro-edition .ro-visual{animation:ro-visual-arrive 1.1s cubic-bezier(.16,1,.3,1) .12s backwards}
+.ro-edition .ro-hero::before{inset:-18px 0;animation:ro-star-drift 12s ease-in-out infinite alternate}
+.ro-edition .ro-orbit{animation-duration:18s}
+.ro-edition .ro-bird{animation-duration:5.5s}
+.ro-counter-orbit,.ro-scan-beam,.ro-energy-halo,.ro-signal-pulses circle{transform-origin:240px 176px}
+.ro-counter-orbit{animation:ro-counter-spin 24s linear infinite}
+.ro-scan-beam{animation:ro-spin 11s linear infinite}
+.ro-energy-halo{animation:ro-energy 5s ease-in-out infinite}
+.ro-signal-pulses circle{animation:ro-ping 4s ease-out infinite}
+.ro-signal-pulses .ro-pulse-delay{animation-delay:-2s}
+.ro-wing-left{transform-origin:215px 202px;animation:ro-wing-left 5.5s ease-in-out infinite}
+.ro-wing-right{transform-origin:269px 202px;animation:ro-wing-right 5.5s ease-in-out infinite}
+.ro-oracle-eye,.ro-node,.ro-node-alt{animation:ro-node-breathe 3.7s ease-in-out infinite}
+.ro-node-alt{animation-delay:-1.8s}
+.ro-edition .ro-hero .ro-agreement{animation:ro-arrive .8s cubic-bezier(.16,1,.3,1) .62s backwards;overflow:hidden}
+.ro-edition .ro-hero .ro-agreement::after{content:"";position:absolute;pointer-events:none;inset:0;background:linear-gradient(105deg,transparent 38%,#c8fa3c0b 48%,#ffffff12 50%,transparent 62%);transform:translateX(-125%) skewX(-18deg);animation:ro-sweep 1.3s ease-out 1.1s 1}
+.ro-edition .ro-meter i{transform-origin:left center;animation:ro-fill-meter .95s cubic-bezier(.2,.8,.2,1) .9s backwards}
+.ro-edition .ro-meter i:last-child{animation-delay:1.03s}
+.ro-market-count{font-variant-numeric:tabular-nums;animation:ro-arrive .6s ease-out .7s backwards}
+.ro-edition .ro-btn{position:relative;overflow:hidden;isolation:isolate;transition:transform .2s ease,background-color .2s ease}
+.ro-edition .ro-btn::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(110deg,transparent 25%,#ffffff66 50%,transparent 75%);transform:translateX(-125%) skewX(-18deg);pointer-events:none}
+.ro-edition .ro-btn:active{transform:scale(.97)}
+.ro-edition .ro-editorial-card,.ro-edition .ro-card{transition:transform .25s cubic-bezier(.2,.8,.2,1),border-color .25s ease}
+.ro-edition .ro-card{box-shadow:none}
+.ro-edition .ro-arrow{transition:transform .25s cubic-bezier(.16,1,.3,1)}
+.ro-edition .ro-signal-art::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 33%,#c8fa3c12 50%,transparent 66%);transform:translateX(-125%) skewX(-18deg)}
+.ro-art-path{stroke-dasharray:1;stroke-dashoffset:0}
+.ro-edition .ro-editorial-card:focus-within .ro-arrow{transform:translate(3px,-3px)}
+@media(hover:hover) and (pointer:fine){
+ .ro-edition .ro-btn:hover::after{animation:ro-sweep .6s ease-out}
+ .ro-edition .ro-editorial-card:hover{transform:translateY(-5px) rotateX(1deg)}
+ .ro-edition .ro-editorial-card:hover .ro-arrow{transform:translate(3px,-3px) rotate(-8deg)}
+ .ro-edition .ro-editorial-card:hover .ro-art-path{animation:ro-art-draw .72s cubic-bezier(.2,.8,.2,1)}
+ .ro-edition .ro-editorial-card:hover .ro-signal-art::after{animation:ro-sweep .9s ease-out}
+}
+@supports(animation-timeline:view()){
+ .ro-scroll-reveal{animation:ro-scroll-enter linear both;animation-timeline:view();animation-range:entry 0% entry 85%}
+ .ro-scroll-reveal:focus-within{animation:none!important;opacity:1;translate:none}
+}
+/* Keep all content fully visible in pause mode, not frozen in a half-entered state. */
+.ro-edition:has(.ro-motion-pause:checked) *,
+.ro-edition:has(.ro-motion-pause:checked) *::before,
+.ro-edition:has(.ro-motion-pause:checked) *::after{animation:none!important;transition:none!important}
+.ro-edition:has(.ro-motion-pause:checked) .ro-ticker-track{width:100%}
+.ro-edition:has(.ro-motion-pause:checked) .ro-ticker-track>div:first-child{flex-wrap:wrap;white-space:normal;padding:0 12px;gap:7px 14px}
+.ro-edition:has(.ro-motion-pause:checked) .ro-ticker-track>div[aria-hidden="true"]{display:none}
+.ro-edition:has(.ro-motion-pause:checked) .ro-card:hover,
+.ro-edition:has(.ro-motion-pause:checked) .ro-btn:hover,
+.ro-edition:has(.ro-motion-pause:checked) .ro-btn:active,
+.ro-edition:has(.ro-motion-pause:checked) .ro-signal-art svg,
+.ro-edition:has(.ro-motion-pause:checked) .ro-arrow{transform:none!important}
+@media(prefers-reduced-motion:reduce){
+ .ro-edition *, .ro-edition *::before, .ro-edition *::after{animation:none!important;transition:none!important}
+ .ro-edition .ro-ticker-track{width:100%}
+ .ro-edition .ro-ticker-track>div:first-child{flex-wrap:wrap;white-space:normal;padding:0 12px;gap:7px 14px}
+ .ro-edition .ro-ticker-track>div[aria-hidden="true"]{display:none}
+ .ro-edition .ro-card:hover,.ro-edition .ro-btn:hover,.ro-edition .ro-btn:active,.ro-edition .ro-arrow,.ro-edition .ro-signal-art svg{transform:none!important}
+}
+@media(max-width:480px){.ro-motion-toolbar{font-size:9px;letter-spacing:.06em}.ro-edition .ro-headline-line{display:inline}.ro-edition .ro-headline{animation:ro-copy-rise .7s cubic-bezier(.16,1,.3,1) backwards}}

@@ -7,5 +7,5 @@ const paths=[
  "M105 24 169 55v54l-64 31-64-31V55Z M41 55l64 31 64-31M105 86v54 M75 40l64 31v54"
 ];
 export default function SignalArt({index}:{index:number}){
- return <div className="ro-signal-art" aria-hidden="true"><span className="ro-art-index">0{index+1} / RAVEN SYSTEM</span><svg viewBox="0 0 210 160" fill="none"><g stroke="currentColor" strokeOpacity=".18"><circle cx="105" cy="80" r="68"/><circle cx="105" cy="80" r="54" strokeDasharray="2 5"/><path d="M10 80h190M105 5v150"/></g><path d={paths[index%paths.length]} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"/><circle cx="105" cy="80" r="3" fill="currentColor"/></svg><span className="ro-art-coordinate">SYS / 0{index+1}</span></div>;
+ return <div className="ro-signal-art" aria-hidden="true"><span className="ro-art-index">0{index+1} / RAVEN SYSTEM</span><svg viewBox="0 0 210 160" fill="none"><g stroke="currentColor" strokeOpacity=".18"><circle cx="105" cy="80" r="68"/><circle cx="105" cy="80" r="54" strokeDasharray="2 5"/><path d="M10 80h190M105 5v150"/></g><path className="ro-art-path" pathLength="1" d={paths[index%paths.length]} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"/><circle cx="105" cy="80" r="3" fill="currentColor"/></svg><span className="ro-art-coordinate">SYS / 0{index+1}</span></div>;
 }
