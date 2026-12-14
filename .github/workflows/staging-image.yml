@@ -68,7 +68,13 @@ jobs:
         run: |
           if test -f "$RUNNER_TEMP/shared.env"; then
             docker compose --env-file "$RUNNER_TEMP/shared.env" -f deploy/shared-host/compose.yml ps -a
-            docker compose --env-file "$RUNNER_TEMP/shared.env" -f deploy/shared-host/compose.yml logs --tail=60
+            for svc in web api db migrate; do
+              echo "::group::$svc logs"
+              docker compose --env-file "$RUNNER_TEMP/shared.env" -f deploy/shared-host/compose.yml logs --tail=30 "$svc" || true
+              id=$(docker compose --env-file "$RUNNER_TEMP/shared.env" -f deploy/shared-host/compose.yml ps -aq "$svc")
+              if test -n "$id"; then docker inspect --format '{{json .State}}' "$id"; fi
+              echo "::endgroup::"
+            done
           fi
       - name: Clean disposable stack
         if: always()

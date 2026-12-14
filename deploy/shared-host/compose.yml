@@ -84,7 +84,13 @@ services:
     memswap_limit: 320m
     cpus: 0.25
     working_dir: /app/apps/web
-    command: ["node", "../../node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0", "--port", "3000"]
+    # Resolve Next from the web workspace rather than assuming npm hoists it.
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        next_cli=$(node -p 'require.resolve("next/dist/bin/next")')
+        exec node "$next_cli" start --hostname 0.0.0.0 --port 3000
     environment:
       NODE_ENV: production
       NODE_OPTIONS: --max-old-space-size=224
