@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import OracleVisual from "@/components/marketing/OracleVisual";
 import { API_BASE_URL } from "@/lib/api-config";
 import { useTheme } from "@/contexts/ThemeContext";
 
@@ -459,32 +460,17 @@ export default function HomePage() {
   const muted = light ? "text-slate-600" : "text-zinc-400";
 
   return (
-    <div className={`min-h-screen ${light ? "bg-[#f6f7fb] text-slate-900" : "bg-[#09090d] text-zinc-100"}`}>
+    <div className="ro-edition min-h-screen">
       <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10 lg:py-12">
-        {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA && <div className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs ${panel}`}><span className="font-semibold text-violet-500">Raven Oracle 2.0 · Staging preview</span><span className={muted}>Release {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA.slice(0,7)} · Separate test database · Live distribution disabled</span></div>}
-        <section className={`relative overflow-hidden rounded-3xl border p-6 sm:p-10 lg:p-12 ${panel}`}>
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(139,92,246,.18),transparent_55%)]" />
-          <div className="relative grid items-center gap-8 lg:grid-cols-[1.5fr_1fr]">
-            <div>
-              <p className={`text-xs font-semibold uppercase tracking-[.2em] ${light ? "text-violet-700" : "text-violet-300"}`}>Raven Oracle 2.0 · Collaboration platform</p>
-              <h1 className="mt-4 max-w-3xl text-4xl font-semibold leading-[1.06] tracking-tight sm:text-5xl lg:text-6xl">Every spot.<br/> <span className={light ? "text-violet-700" : "text-violet-300"}>Accounted for.</span></h1>
-              <p className={`mt-4 max-w-xl text-base leading-7 ${muted}`}>Founder-controlled whitelist budgets, direct community collaborations and auditable distribution. Explore the new collaboration tools or discover NFT projects and raffles.</p>
-              <div className="mt-7 flex flex-wrap gap-3">
-                <Link href="/collabs/workspace" className="rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-500">Open founder workspace →</Link>
-                <Link href="/projects/new" className={`rounded-xl border px-5 py-3 text-sm font-semibold ${light ? "border-slate-300 hover:bg-slate-100" : "border-white/15 hover:bg-white/5"}`}>Create a project</Link>
-              </div>
-            </div>
-            <div className={`rounded-2xl border p-5 sm:p-6 ${light ? "border-violet-200 bg-violet-50/80" : "border-violet-400/20 bg-[#151221]"}`}>
-              <p className={`text-xs font-semibold uppercase tracking-widest ${light ? "text-violet-700" : "text-violet-300"}`}>Raven Collabs · Planning preview</p>
-              <h2 className="mt-3 text-2xl font-semibold tracking-tight">Every spot accounted for.</h2>
-              <p className={`mt-2 text-sm leading-6 ${muted}`}>Review allocation budgets, request collaborations and inspect the resulting agreements. Live protected distribution requires additional provider and mint verification.</p>
-              <Link href="/collabs" className={`mt-5 inline-flex text-sm font-semibold ${light ? "text-violet-700" : "text-violet-300"}`}>Open collaboration overview →</Link>
-            </div>
-          </div>
+        {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA && <div className="ro-release"><strong>RAVEN ORACLE 2.0 / PRIVATE PREVIEW</strong><span>Release {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA.slice(0,7)} · Isolated test database</span></div>}
+        <section className="ro-hero">
+          <div className="ro-hero-copy"><p className="ro-kicker">Raven Oracle 2.0 / The collaboration layer</p><h1 className="ro-headline">Every spot.<br/> <span className="ro-gradient">Accounted for.</span></h1><p>Build communities, not gatekeepers. Founder-controlled whitelist budgets, direct partnerships and auditable allocation — in one connected workspace.</p><div className="ro-actions"><Link className="ro-btn" href="/collabs/workspace">Open founder workspace →</Link><Link className="ro-btn ro-btn-secondary" href="/collabs/marketplace">Explore marketplace ↗</Link></div><p className="mt-5 text-xs">Planning preview · Live distribution disabled</p><Link href="/projects/new" className="mt-3 inline-block text-sm font-semibold text-violet-300">Create a project →</Link><Link href="/collabs" className="ml-4 inline-block text-sm font-semibold text-violet-300">Collaboration overview →</Link></div>
+          <OracleVisual/>
         </section>
+        <div className="ro-strip"><span>Founder-controlled budgets</span><span>Direct community agreements</span><span>Auditable allocation</span><span>Multi-chain preview</span></div>
 
         <section aria-labelledby="raven-product-hub" className="mt-8">
-          <div className="mb-5"><p className="text-xs font-semibold uppercase tracking-widest text-violet-500">Product workspace</p><h2 id="raven-product-hub" className="mt-2 text-3xl font-semibold tracking-tight">Explore Raven 2.0</h2><p className={`mt-2 text-sm ${muted}`}>Planning and discovery previews. Actual distribution remains feature-gated.</p></div>
+          <div className="mb-5"><p className="text-xs font-semibold uppercase tracking-widest text-violet-500">Product workspace</p><h2 id="raven-product-hub" className="ro-section-title mt-2 font-semibold">Explore Raven 2.0</h2><p className={`mt-2 text-sm ${muted}`}>Planning and discovery previews. Actual distribution remains feature-gated.</p></div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[
               {name:"Raven Collabs",status:"Planning preview",description:"Direct founder and community offers, agreements and allocation requests.",href:"/collabs/marketplace",action:"Explore marketplace"},
@@ -493,9 +479,9 @@ export default function HomePage() {
               {name:"Raven Settlement",status:"Feature-gated",description:"Protected campaigns, participant receipts and allowlist workflows.",href:"/collabs/campaigns",action:"View campaigns"},
               {name:"Raven Intelligence",status:"Directory preview",description:"Discover verified communities and compare budget fit without paid AI calls.",href:"/collabs/intelligence",action:"Explore intelligence"},
               {name:"Raven Discover",status:"Existing platform",description:"Find projects, explore NFT raffles and review recorded results.",href:"/raffles",action:"Explore raffles"},
-            ].map(item=><article key={item.name} className={`flex min-h-[200px] flex-col rounded-2xl border p-5 sm:p-6 ${panel}`}><p className="text-xs font-medium text-violet-500">{item.status}</p><h3 className="mt-3 text-xl font-semibold">{item.name}</h3><p className={`mt-2 flex-1 text-sm leading-6 ${muted}`}>{item.description}</p><Link href={item.href} className="mt-5 text-sm font-semibold text-violet-500">{item.action} →</Link></article>)}
+            ].map((item,i)=><article key={item.name} className={`ro-card flex min-h-[235px] flex-col border p-6 sm:p-7 ${panel}`}><span className="ro-module-icon" aria-hidden="true">{["◇","⬡","◎","⌁","✧","⊕"][i]}</span><p className="text-xs font-medium text-violet-500">{item.status}</p><h3 className="mt-3 text-xl font-semibold">{item.name}</h3><p className={`mt-2 flex-1 text-sm leading-6 ${muted}`}>{item.description}</p><Link href={item.href} className="mt-5 text-sm font-semibold text-violet-500">{item.action} →</Link></article>)}
           </div>
-          <div className={`mt-5 rounded-2xl border p-5 ${panel}`}><p className="text-sm font-semibold">Staging and testing</p><p className={`mt-2 text-sm leading-6 ${muted}`}>An empty test database has no real projects or offers. User sign-in requires separate test provider credentials. Live protected settlement and mint testing are not yet enabled.</p><div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold text-violet-500"><Link href="/admin/login">Administrator login →</Link><Link href="/admin/collab-readiness">Readiness dashboard →</Link><Link href="/collabs/my-registrations">My registrations →</Link></div></div>
+          <div className={`ro-card mt-5 border p-6 ${panel}`}><p className="text-sm font-semibold">Staging and testing</p><p className={`mt-2 text-sm leading-6 ${muted}`}>An empty test database has no real projects or offers. User sign-in requires separate test provider credentials. Live protected settlement and mint testing are not yet enabled.</p><div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold text-violet-500"><Link href="/admin/login">Administrator login →</Link><Link href="/admin/collab-readiness">Readiness dashboard →</Link><Link href="/collabs/my-registrations">My registrations →</Link></div></div>
         </section>
 
         <section aria-label="Discovery overview" className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -537,12 +523,12 @@ export default function HomePage() {
                 </Link>;
               })}
             </div>
-          ) : <div className={`mt-4 rounded-2xl border p-8 text-center text-sm ${panel} ${muted}`}>{error ? "Raffle feed unavailable." : "No raffles match your current filters."} <Link href="/raffles" className="underline">Browse all raffles</Link></div>}
+          ) : <div className={`ro-card ro-empty mt-4 text-sm ${panel} ${muted}`}><span className="ro-module-icon" aria-hidden="true">✧</span>{error ? "Raffle feed unavailable." : "No raffles match your current filters."} <Link href="/raffles" className="underline">Browse all raffles</Link></div>}
         </section>
 
         <section className="mt-12" aria-labelledby="project-discovery">
           <div className="mb-5 flex items-end justify-between gap-3"><div><p className={`text-xs font-semibold uppercase tracking-widest ${light ? "text-violet-700" : "text-violet-300"}`}>The next generation</p><h2 id="project-discovery" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">NFT projects</h2></div><Link href="/projects" className={`text-sm font-semibold ${muted}`}>View all projects →</Link></div>
-          {visibleProjects.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visibleProjects.map(project => <ProjectCard key={project.id} project={project}/>)}</div> : <div className={`rounded-2xl border p-8 text-center text-sm ${panel} ${muted}`}>{loading ? "Loading projects…" : error ? "Project feed unavailable." : "No projects match your search."}</div>}
+          {visibleProjects.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visibleProjects.map(project => <ProjectCard key={project.id} project={project}/>)}</div> : <div className={`ro-card ro-empty text-sm ${panel} ${muted}`}><span className="ro-module-icon" aria-hidden="true">◇</span>{loading ? "Loading projects…" : error ? "Project feed unavailable." : "No projects match your search."}</div>}
         </section>
 
         <section className="mt-12" aria-label="NFT collection showcase"><h2 className="mb-5 text-2xl font-semibold tracking-tight">Explore NFT culture</h2><OgShowcase /></section>
