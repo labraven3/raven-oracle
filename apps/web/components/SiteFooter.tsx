@@ -8,7 +8,7 @@ export default function SiteFooter() {
 
   return (
     <footer className="ro-footer border-t border-zinc-200 bg-white/86 text-zinc-800 backdrop-blur-xl dark:border-white/10 dark:bg-black/40 dark:text-white">
-      <div className="mx-auto w-[min(1180px,calc(100%-32px))] px-4 py-8">
+      <div className="ui-footer-inner mx-auto w-[min(1320px,100%)] px-4 py-8">
         <div className="grid gap-8 md:grid-cols-4">
           <div>
             <Link href="/" className="inline-flex"><RavenLogo compact /></Link>

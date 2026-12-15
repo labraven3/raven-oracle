@@ -2,6 +2,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import RavenLogo from "@/components/RavenLogo";
 import { API_BASE_URL } from "@/lib/api-config";
 
 async function readResponse(response: Response) {
@@ -44,7 +45,7 @@ function LoginForm() {
       <div className="w-full max-w-md">
         <div className="rounded-2xl border border-white/10 bg-[#0e0d16] p-8 shadow-2xl">
           <div className="mb-8 text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-2xl font-black shadow-lg shadow-violet-500/50">R</div>
+            <div className="ui-auth-brand"><RavenLogo/></div>
             <h1 className="text-3xl font-black text-white">Login</h1>
             <p className="mt-2 text-sm text-zinc-500">Raven Oracle Platform</p>
           </div>

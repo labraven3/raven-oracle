@@ -92,17 +92,17 @@ export default function SiteHeader() {
           <div className="flex min-w-max items-center justify-start gap-2 lg:justify-center px-1 py-1 text-[12px] font-semibold sm:gap-6 sm:text-[14px] lg:gap-8">{nav.map(([href, label]) => <Link key={href} href={href} aria-current={pathname===href||(href==="/collabs"&&(pathname==="/collabs"||pathname.startsWith("/collabs/")))?"page":undefined} className={`whitespace-nowrap rounded-lg px-2.5 py-2 transition-colors ${(pathname===href||(href!=="/"&&pathname.startsWith(href+"/"))||(href==="/collabs"&&(pathname==="/collabs"||pathname.startsWith("/collabs/")))) ? (theme==="light"?"bg-violet-100 text-violet-700":"bg-violet-500/10 text-violet-300") : (theme==="light"?"text-slate-600 hover:text-violet-700":"text-zinc-400 hover:text-white")}`}>{label}</Link>)}</div>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <button type="button" onClick={toggleTheme} aria-label="Toggle color theme" className="rounded-lg border border-current/15 px-2 py-2 text-xs">{theme==="dark"?"☀":"☾"}</button>
+          <button type="button" onClick={toggleTheme} aria-label="Toggle color theme" className="ui-theme-control">{theme==="dark"?"Light":"Dark"}</button>
           {!authChecked ? null : isLoggedIn ? (
             <>
               <Link href="/dashboard" className="rounded-lg border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-[9px] font-black text-violet-200 hover:border-violet-400/60 hover:bg-violet-500/20 sm:px-4 sm:text-[10px]">Dashboard</Link>
               <div className="relative" ref={profileRef}>
-                <button type="button" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen} aria-haspopup="menu" className="rounded-lg bg-gradient-to-r from-violet-500 to-purple-600 px-3 py-2 text-[9px] font-black text-white shadow-lg shadow-violet-500/20 sm:px-4 sm:text-xs">Profile</button>
+                <button type="button" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen} aria-haspopup="menu" className="ui-nav-login">Profile</button>
                 {profileOpen && <div className="absolute right-0 mt-2 w-48 rounded-xl border border-white/10 bg-[#0d0c11] p-2 shadow-2xl" role="menu"><Link href="/account" onClick={() => setProfileOpen(false)} className="block rounded-lg px-3 py-2.5 text-xs font-bold text-zinc-200 hover:bg-white/5">My Profile</Link><button type="button" onClick={() => { toggleTheme(); setProfileOpen(false); }} className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-xs font-bold text-zinc-200 hover:bg-white/5"><span>Theme</span><span>{theme === "dark" ? "Dark" : "Light"}</span></button></div>}
               </div>
             </>
           ) : (
-            <Link href="/login" className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-500 sm:px-4">Login</Link>
+            <Link href="/login" className="ui-nav-login">Login</Link>
           )}
         </div>
       </div>

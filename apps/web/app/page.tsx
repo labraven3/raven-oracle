@@ -213,152 +213,11 @@ function EcosystemLogo({ ecosystem }: { ecosystem: Ecosystem }) {
   );
 }
 
-function OgShowcase() {
-  const { theme } = useTheme();
-  const isLight = theme === "light";
-  const [index, setIndex] = useState(0);
-  const [ecoIndex, setEcoIndex] = useState(0);
-  const collection = COLLECTIONS[index];
-  const ecosystem = ECOSYSTEMS[ecoIndex];
-
-  useEffect(() => {
-    const collectionTimer = window.setInterval(
-      () => setIndex((value) => (value + 1) % COLLECTIONS.length),
-      5000,
-    );
-    const ecosystemTimer = window.setInterval(
-      () => setEcoIndex((value) => (value + 1) % ECOSYSTEMS.length),
-      3000,
-    );
-    return () => {
-      window.clearInterval(collectionTimer);
-      window.clearInterval(ecosystemTimer);
-    };
-  }, []);
-
-  return (
-    <div
-      className={`relative min-h-[360px] overflow-hidden rounded-[30px] border sm:min-h-[470px] ${
-        isLight
-          ? "border-violet-100 bg-[radial-gradient(circle_at_50%_35%,rgba(196,181,253,.42),transparent_34%),radial-gradient(circle_at_15%_80%,rgba(224,242,254,.52),transparent_30%),#fff"
-          : "border-white/10 bg-[#08070e]"
-      }`}
-    >
-      <style jsx>{`
-        @keyframes ravenOgEnter {
-          0% { opacity: 0; transform: translateY(24px) scale(.92) rotateX(8deg) rotateY(-10deg); }
-          100% { opacity: 1; transform: translateY(0) scale(1) rotateX(0deg) rotateY(0deg); }
-        }
-        @keyframes ravenOgFloat {
-          0%, 100% { transform: translateY(0) rotateX(0deg) rotateY(-1deg); }
-          50% { transform: translateY(-9px) rotateX(1.5deg) rotateY(1.5deg); }
-        }
-        @keyframes ravenOgGlow {
-          0%, 100% { opacity: .55; transform: scale(.96); }
-          50% { opacity: .9; transform: scale(1.04); }
-        }
-        @keyframes ravenOgProgress {
-          from { width: 0%; }
-          to { width: 100%; }
-        }
-        @keyframes ravenOgShine {
-          0% { transform: translateX(-120%); opacity: 0; }
-          18% { opacity: .45; }
-          42% { opacity: .08; }
-          100% { transform: translateX(140%); opacity: 0; }
-        }
-      `}</style>
-
-      <div className="pointer-events-none absolute -left-16 top-12 h-44 w-44 rounded-full bg-violet-400/20 blur-[80px]" style={{ animation: "ravenOgGlow 4.5s ease-in-out infinite" }} />
-      <div className="pointer-events-none absolute -right-20 bottom-8 h-52 w-52 rounded-full bg-cyan-300/15 blur-[90px]" style={{ animation: "ravenOgGlow 5.5s ease-in-out .6s infinite" }} />
-
-      <div className="absolute left-5 right-5 top-5 z-20 flex items-center justify-between sm:left-6 sm:right-6 sm:top-6">
-        <div
-          className={`rounded-full border px-3 py-2 text-[8px] font-black uppercase tracking-[.2em] backdrop-blur-xl ${
-            isLight
-              ? "border-violet-200 bg-white/80 text-violet-700 shadow-[0_8px_30px_rgba(124,58,237,.08)]"
-              : "border-white/10 bg-black/35 text-violet-200"
-          }`}
-        >
-          ✦ OG Collections
-        </div>
-
-        <div className={`flex items-center gap-2 rounded-full border px-2 py-1.5 backdrop-blur-xl ${isLight ? "border-slate-200 bg-white/75" : "border-white/10 bg-black/25"}`}>
-          {COLLECTIONS.map((item, i) => (
-            <button
-              aria-label={`Show ${item.name}`}
-              key={item.name}
-              onClick={() => setIndex(i)}
-              className="relative h-1.5 w-7 overflow-hidden rounded-full bg-black/10 dark:bg-white/15"
-            >
-              {i === index ? (
-                <span
-                  key={`progress-${index}`}
-                  className="absolute inset-y-0 left-0 rounded-full bg-violet-500"
-                  style={{ animation: "ravenOgProgress 5s linear both" }}
-                />
-              ) : null}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="absolute inset-x-0 top-[62px] flex justify-center px-5 sm:top-[70px] sm:px-8">
-        <div className="relative [perspective:1200px]">
-          <div
-            key={collection.name}
-            className="relative h-[255px] w-[255px] transform-gpu sm:h-[345px] sm:w-[345px]"
-            style={{ animation: "ravenOgEnter .7s cubic-bezier(.22,.8,.22,1) both, ravenOgFloat 5s ease-in-out .7s infinite" }}
-          >
-            <div className={`absolute -inset-7 rounded-[46px] blur-3xl ${isLight ? "bg-violet-300/35" : "bg-violet-500/20"}`} style={{ animation: "ravenOgGlow 4s ease-in-out infinite" }} />
-            <div className={`relative h-full w-full rounded-[34px] border p-2 shadow-[0_30px_80px_rgba(15,23,42,.18)] sm:p-3 ${isLight ? "border-white/80 bg-white/65" : "border-white/15 bg-white/[.06]"}`}>
-              <div className="relative h-full w-full overflow-hidden rounded-[29px] [transform-style:preserve-3d]">
-                <CollectionVisual collection={collection} />
-                <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[29px]">
-                  <div className="absolute -left-1/2 top-0 h-full w-[45%] skew-x-[-18deg] bg-gradient-to-r from-transparent via-white/30 to-transparent" style={{ animation: "ravenOgShine 5s ease-in-out 1s infinite" }} />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="absolute bottom-4 left-4 right-4 z-20 flex items-center justify-between gap-3 sm:bottom-6 sm:left-6 sm:right-6">
-        <div
-          className={`flex min-w-0 items-center gap-3 rounded-2xl border px-3 py-2.5 backdrop-blur-xl sm:px-4 sm:py-3 ${
-            isLight
-              ? "border-violet-100 bg-white/85 shadow-[0_12px_36px_rgba(124,58,237,.10)]"
-              : "border-white/10 bg-black/45"
-          }`}
-        >
-          <div
-            className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl p-2 ${isLight ? "bg-slate-100" : "bg-white/10"}`}
-            style={{ boxShadow: `0 0 22px ${ecosystem.color}33` }}
-          >
-            <EcosystemLogo ecosystem={ecosystem} />
-          </div>
-          <div className="min-w-0">
-            <div className={`text-[7px] font-black uppercase tracking-[.2em] ${isLight ? "text-violet-500" : "text-zinc-500"}`}>
-              Ecosystem
-            </div>
-            <div className={`truncate text-xs font-black ${isLight ? "text-zinc-900" : "text-white"}`}>
-              {ecosystem.name}
-            </div>
-          </div>
-        </div>
-
-        <div
-          className={`hidden rounded-full border px-3 py-2 text-[8px] font-black uppercase tracking-[.16em] backdrop-blur-xl sm:block ${
-            isLight
-              ? "border-slate-200 bg-white/75 text-slate-500"
-              : "border-white/10 bg-black/30 text-zinc-400"
-          }`}
-        >
-          {collection.subtitle}
-        </div>
-      </div>
-    </div>
-  );
+function OgShowcase(){
+ const [index,setIndex]=useState(0);
+ const [ecoIndex,setEcoIndex]=useState(0);
+ const collection=COLLECTIONS[index],ecosystem=ECOSYSTEMS[ecoIndex];
+ return <div className="ui-culture"><div className="ui-culture-image"><CollectionVisual collection={collection}/></div><div className="ui-culture-copy"><p className="re-overline">Collection spotlight</p><h3>{collection.name}</h3><p>{collection.chain} · {collection.subtitle}</p><div className="ui-culture-controls" aria-label="Choose collection">{COLLECTIONS.map((item,i)=><button key={item.name} type="button" aria-pressed={index===i} aria-label={`Show ${item.name}`} onClick={()=>setIndex(i)}>{item.name}</button>)}</div><div className="ui-culture-ecosystem"><EcosystemLogo ecosystem={ecosystem}/><span>{ecosystem.name}</span><button type="button" onClick={()=>setEcoIndex(i=>(i+1)%ECOSYSTEMS.length)}>Next ecosystem →</button></div></div></div>;
 }
 
 function ProjectCard({ project }: { project: Project }) {
@@ -370,9 +229,9 @@ function ProjectCard({ project }: { project: Project }) {
   return (
     <Link
       href={`/projects/${project.id}`}
-      className="group overflow-hidden rounded-2xl border border-white/[.08] bg-white/[.025] transition duration-300 hover:-translate-y-1 hover:border-violet-500/40"
+      className="ui-project-card group overflow-hidden border"
     >
-      <div className="relative h-36 overflow-hidden border-b border-white/[.06] bg-gradient-to-br from-violet-600/20 via-fuchsia-500/10 to-cyan-400/10">
+      <div className="relative h-36 overflow-hidden border-b border-white/[.06] ui-art-surface">
         {project.bannerUrl ? (
           <img
             src={project.bannerUrl}
@@ -381,7 +240,7 @@ function ProjectCard({ project }: { project: Project }) {
             className="h-full w-full object-cover opacity-90 transition duration-500 group-hover:scale-105"
           />
         ) : (
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_40%,rgba(139,92,246,.35),transparent_35%),radial-gradient(circle_at_80%_60%,rgba(34,211,238,.18),transparent_30%)]" />
+          <div className="absolute inset-0 ui-art-surface" />
         )}
         <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/85 to-transparent" />
         <div className="absolute bottom-3 left-4">
@@ -525,7 +384,7 @@ export default function HomePage() {
           {visibleProjects.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visibleProjects.map(project => <ProjectCard key={project.id} project={project}/>)}</div> : <div className="re-empty">{loading ? "Loading projects…" : error ? "Project feed unavailable." : "No projects match your search."}</div>}
         </section>
 
-        <section className="mt-12 re-legacy-showcase" aria-label="NFT collection showcase"><h2 className="mb-5 text-2xl font-semibold tracking-tight">Explore NFT culture</h2><OgShowcase /></section>
+        <section className="mt-12 ui-culture-section" aria-label="NFT collection showcase"><h2 className="mb-5 text-2xl font-semibold tracking-tight">Explore NFT culture</h2><OgShowcase /></section>
         <div className="re-utility-links"><Link href="/admin/login">Administrator login</Link><Link href="/admin/collab-readiness">Readiness dashboard</Link></div>
       </div>
     </div>
