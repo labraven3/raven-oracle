@@ -139,50 +139,11 @@ function Logo({ src, name }: { src?: string | null; name: string }) {
   );
 }
 
-function CollectionVisual({ collection }: { collection: Collection }) {
-  const [sourceIndex, setSourceIndex] = useState(0);
-
-  useEffect(() => setSourceIndex(0), [collection.name]);
-
-  const rawSource = collection.sources[sourceIndex];
-
-  return (
-    <div className={`relative h-full w-full overflow-hidden rounded-[27px] bg-gradient-to-br ${collection.tone}`}>
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_22%_18%,rgba(255,255,255,.36),transparent_26%),radial-gradient(circle_at_82%_78%,rgba(255,255,255,.14),transparent_30%)]" />
-      <div className="absolute inset-2 rounded-[23px] border border-white/25" />
-
-      <div className="absolute inset-[7%] overflow-hidden rounded-[24px] border border-white/25 bg-black/20 shadow-[0_24px_70px_rgba(0,0,0,.34)] backdrop-blur-[2px]">
-        <img
-          key={rawSource}
-          src={rawSource}
-          alt={collection.name}
-          referrerPolicy="no-referrer"
-          onError={() =>
-            setSourceIndex((value) =>
-              value + 1 < collection.sources.length ? value + 1 : value,
-            )
-          }
-          className="h-full w-full object-cover"
-        />
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,.15),transparent_26%,transparent_58%,rgba(0,0,0,.78))]" />
-        <div className="pointer-events-none absolute left-4 top-4 h-2 w-2 rounded-full bg-white/80 shadow-[0_0_16px_rgba(255,255,255,.9)]" />
-      </div>
-
-      <div className="absolute left-5 right-5 top-5 z-10 flex items-center justify-between">
-        <span className="rounded-full border border-white/20 bg-black/25 px-2.5 py-1 text-[7px] font-black uppercase tracking-[.2em] text-white/85 backdrop-blur-md">
-          {collection.chain}
-        </span>
-        <span className="rounded-full border border-white/20 bg-white/15 px-2.5 py-1 text-[7px] font-black uppercase tracking-[.18em] text-white/90 backdrop-blur-md">
-          OG
-        </span>
-      </div>
-
-      <div className="absolute bottom-5 left-5 right-5 z-10">
-        <div className="text-[9px] font-black uppercase tracking-[.18em] text-white/70">OG collection</div>
-        <div className="mt-1 text-base font-black text-white sm:text-lg">{collection.name}</div>
-      </div>
-    </div>
-  );
+function CollectionVisual({collection}:{collection:Collection}){
+ const [sourceIndex,setSourceIndex]=useState(0);
+ useEffect(()=>setSourceIndex(0),[collection.name]);
+ const rawSource=collection.sources[sourceIndex];
+ return <div className="ui-collection-art">{rawSource?<img key={rawSource} src={rawSource} alt={collection.name} referrerPolicy="no-referrer" onError={()=>setSourceIndex(i=>i+1)} className="h-full w-full object-cover"/>:<div className="ui-collection-fallback">{collection.name}<small>Artwork unavailable</small></div>}</div>;
 }
 
 function EcosystemLogo({ ecosystem }: { ecosystem: Ecosystem }) {
@@ -217,7 +178,7 @@ function OgShowcase(){
  const [index,setIndex]=useState(0);
  const [ecoIndex,setEcoIndex]=useState(0);
  const collection=COLLECTIONS[index],ecosystem=ECOSYSTEMS[ecoIndex];
- return <div className="ui-culture"><div className="ui-culture-image"><CollectionVisual collection={collection}/></div><div className="ui-culture-copy"><p className="re-overline">Collection spotlight</p><h3>{collection.name}</h3><p>{collection.chain} · {collection.subtitle}</p><div className="ui-culture-controls" aria-label="Choose collection">{COLLECTIONS.map((item,i)=><button key={item.name} type="button" aria-pressed={index===i} aria-label={`Show ${item.name}`} onClick={()=>setIndex(i)}>{item.name}</button>)}</div><div className="ui-culture-ecosystem"><EcosystemLogo ecosystem={ecosystem}/><span>{ecosystem.name}</span><button type="button" onClick={()=>setEcoIndex(i=>(i+1)%ECOSYSTEMS.length)}>Next ecosystem →</button></div></div></div>;
+ return <div className="ui-culture"><div className="ui-culture-image"><CollectionVisual key={collection.name} collection={collection}/></div><div className="ui-culture-copy"><p className="re-overline">Collection spotlight</p><h3>{collection.name}</h3><p>{collection.chain} · {collection.subtitle}</p><div className="ui-culture-controls" aria-label="Choose collection">{COLLECTIONS.map((item,i)=><button key={item.name} type="button" aria-pressed={index===i} aria-label={`Show ${item.name}`} onClick={()=>setIndex(i)}>{item.name}</button>)}</div><div className="ui-culture-ecosystem"><EcosystemLogo ecosystem={ecosystem}/><span>{ecosystem.name}</span><button type="button" onClick={()=>setEcoIndex(i=>(i+1)%ECOSYSTEMS.length)}>Next ecosystem →</button></div></div></div>;
 }
 
 function ProjectCard({ project }: { project: Project }) {

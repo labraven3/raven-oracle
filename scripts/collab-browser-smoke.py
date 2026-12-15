@@ -151,6 +151,11 @@ with sync_playwright() as p:
     assert not data["productionReady"] and not data["liveServicesVerified"]
     assert data["counts"]["activeCampaigns"] == 1
     assert data["config"]["planning"] and not data["config"]["settlement"]
+    visit(admin_page, "/admin", "Moderation center.")
+    expect(admin_page.locator(".admin-shell .ui-wordmark")).to_be_visible()
+    admin_page.get_by_role("button", name="Toggle color theme").click()
+    expect(admin_page.locator("html")).to_have_attribute("data-theme", "light")
+    admin_page.screenshot(path=str(output / "desktop-editorial-admin-light.png"), full_page=True)
     # Existing legacy home API must still work.
     assert api(founder, "/home").ok
     for ctx in (founder, partner, cm, participant, admin):
