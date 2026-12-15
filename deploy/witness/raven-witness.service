@@ -1,0 +1,21 @@
+[Unit]
+Description=Raven independent draw witness
+After=network-online.target time-sync.target
+Wants=network-online.target time-sync.target
+[Service]
+Type=simple
+User=raven-witness
+Group=raven-witness
+WorkingDirectory=/opt/raven-witness
+EnvironmentFile=/etc/raven-witness/witness.env
+ExecStart=/usr/bin/node /opt/raven-witness/collab-witness.mjs
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/raven-witness
+[Install]
+WantedBy=multi-user.target

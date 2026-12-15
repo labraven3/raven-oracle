@@ -7,22 +7,24 @@ export default function SiteFooter() {
   const socialClass = "flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-200 bg-white/70 text-zinc-700 transition-all hover:border-violet-400 hover:bg-violet-50 hover:text-violet-700 dark:border-white/15 dark:bg-white/5 dark:text-zinc-200 dark:hover:border-violet-500/60 dark:hover:bg-violet-500/10 dark:hover:text-violet-200";
 
   return (
-    <footer className="border-t border-zinc-200 bg-white/86 text-zinc-800 backdrop-blur-xl dark:border-white/10 dark:bg-black/40 dark:text-white">
-      <div className="mx-auto w-[min(1180px,calc(100%-32px))] px-4 py-8">
+    <footer className="ro-footer border-t border-zinc-200 bg-white/86 text-zinc-800 backdrop-blur-xl dark:border-white/10 dark:bg-black/40 dark:text-white">
+      <div className="ui-footer-inner mx-auto w-[min(1320px,100%)] px-4 py-8">
         <div className="grid gap-8 md:grid-cols-4">
           <div>
             <Link href="/" className="inline-flex"><RavenLogo compact /></Link>
             <p className="mt-4 max-w-xs text-xs leading-relaxed text-zinc-500 dark:text-zinc-300">
-              Raven Oracle provides tools for creating, joining, managing and reviewing NFT raffles with clear rules and recorded results.
+              NFT raffles and direct collaborations between projects and communities.
             </p>
           </div>
 
           <div>
             <h4 className={headingClass}>Platform</h4>
             <div className="space-y-2">
+              <Link href="/collabs" className={linkClass}>Raven Collabs</Link>
+              <Link href="/collabs/marketplace" className={linkClass}>Marketplace</Link>
               <Link href="/projects" className={linkClass}>NFT Projects</Link>
               <Link href="/raffles" className={linkClass}>Raffles</Link>
-              <Link href="/alpha" className={linkClass}>King of Alpha</Link>
+              <Link href="/alpha" className={linkClass}>Community submissions</Link>
               <Link href="/how-it-works" className={linkClass}>How it works</Link>
             </div>
           </div>

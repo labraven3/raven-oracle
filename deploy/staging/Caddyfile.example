@@ -1,0 +1,8 @@
+# Example only. Install on a separate staging host, not in the existing production proxy.
+# Substitute a real DNS hostname and private staging access policy.
+# Witness operator must run their own proxy on a separately controlled host.
+staging.example.org {
+    encode zstd gzip
+    header X-Robots-Tag "noindex, nofollow"
+    reverse_proxy 127.0.0.1:3300
+}

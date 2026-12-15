@@ -1,0 +1,42 @@
+name: Request approved staging start
+on:
+  push:
+    branches: [feat/raven-collabs-premium-foundation]
+    paths: [deploy/shared-host/deploy-request.txt]
+permissions: {}
+concurrency:
+  group: raven-staging-start
+  cancel-in-progress: false
+jobs:
+  request:
+    if: vars.RAVEN_STAGING_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Validate deployment configuration
+        env:
+          ROLE: ${{ vars.RAVEN_STAGING_ROLE_ARN }}
+          INSTANCE: ${{ vars.RAVEN_STAGING_INSTANCE_ID }}
+          HASH: ${{ vars.RAVEN_STAGING_DOCUMENT_SHA256 }}
+        shell: bash
+        run: |
+          [[ "$ROLE" =~ ^arn:aws:iam::[0-9]{12}:role/RavenGitHubStagingDeployRole$ ]]
+          [[ "$INSTANCE" =~ ^i-[a-f0-9]{17}$ ]]
+          [[ "$HASH" =~ ^[a-fA-F0-9]{64}$ ]]
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.RAVEN_STAGING_ROLE_ARN }}
+          aws-region: us-east-1
+          role-duration-seconds: 900
+          role-session-name: raven-staging-${{ github.run_id }}
+      - name: Send fixed command, not a shell
+        env:
+          INSTANCE: ${{ vars.RAVEN_STAGING_INSTANCE_ID }}
+          HASH: ${{ vars.RAVEN_STAGING_DOCUMENT_SHA256 }}
+        run: |
+          set -euo pipefail
+          command_id=$(aws ssm send-command --region us-east-1 --document-name RavenDeployStagingOnly --document-version '1' --document-hash "$HASH" --document-hash-type Sha256 --instance-ids "$INSTANCE" --timeout-seconds 900 --query 'Command.CommandId' --output text)
+          echo "SSM command accepted: $command_id"
+          echo "Administrator must verify execution in Systems Manager. No broad log-reading permissions granted."

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import SiteHeader from "../../../components/SiteHeader";
 import RaffleCaptchaGate from "../../../components/RaffleCaptchaGate";
 import { API_BASE_URL } from "@/lib/api-config";
 
@@ -187,11 +186,11 @@ export default function FastRafflePage() {
     finally { setBusy(false); }
   };
 
-  if (loading || !raffle) return <main className="min-h-screen bg-[#f5f6f8] dark:bg-[#07070a]"><SiteHeader /><div className="mx-auto max-w-6xl px-5 py-16 text-sm text-slate-500">{message || "Loading raffle…"}</div></main>;
+  if (loading || !raffle) return <main className="min-h-screen bg-[#f5f6f8] dark:bg-[#07070a]"><div className="mx-auto max-w-6xl px-5 py-16 text-sm text-slate-500">{message || "Loading raffle…"}</div></main>;
 
   return (
     <main className="min-h-screen bg-[#f5f6f8] text-[#17181d] dark:bg-[#07070a] dark:text-zinc-100">
-      <SiteHeader />
+      
       <RaffleCaptchaGate raffleId={id}>
         <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
           <Link href="/raffles" className="text-xs text-slate-500">Home / All Raffles / {raffle.title}</Link>

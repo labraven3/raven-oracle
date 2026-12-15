@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import SiteHeader from "../../../../../components/SiteHeader";
 import { API_BASE_URL } from "@/lib/api-config";
 
 type SocialAccount = { provider: "X" | "DISCORD"; providerUsername?: string | null; displayName?: string | null };
@@ -78,8 +77,8 @@ export default function WinnerCenterPage() {
     } finally { setBusy(""); }
   };
 
-  if (loading) return <main className="min-h-screen bg-[#06060a] text-zinc-500"><SiteHeader/><div className="mx-auto max-w-6xl p-10">Loading winner results…</div></main>;
-  return <main className="min-h-screen bg-[#06060a] text-zinc-100"><SiteHeader/><div className="mx-auto max-w-6xl px-5 py-8">
+  if (loading) return <main className="min-h-screen bg-[#06060a] text-zinc-500"><div className="mx-auto max-w-6xl p-10">Loading winner results…</div></main>;
+  return <main className="min-h-screen bg-[#06060a] text-zinc-100"><div className="mx-auto max-w-6xl px-5 py-8">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <Link href={`/dashboard/raffles/${id}`} className="text-xs text-zinc-500 hover:text-violet-300">← Raffle operations</Link>
       <button type="button" onClick={() => void downloadWinners()} disabled={busy === "export" || raffle?.status !== "COMPLETED" || winners.length === 0} className="rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-black text-black disabled:cursor-not-allowed disabled:opacity-40">

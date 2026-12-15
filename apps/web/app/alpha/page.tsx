@@ -2,7 +2,6 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import SiteHeader from "../../components/SiteHeader";
 import { API_BASE_URL } from "@/lib/api-config";
 
 type Submission = { id: string; title: string; description: string; opportunityType: string; status: string; pointsAwarded?: number | null; createdAt: string; submittedBy?: { username?: string | null; displayName?: string | null; avatarUrl?: string | null }; project?: { name?: string | null } | null };
@@ -28,7 +27,7 @@ export default function AlphaPage() {
     try {
       const [leaderboardRes, submissionsRes] = await Promise.all([api<{ leaderboard: Leader[] }>("/alpha/leaderboard"), api<{ submissions: Submission[] }>("/alpha")]);
       setLeaders(leaderboardRes.leaderboard); setSubmissions(submissionsRes.submissions);
-    } catch (e) { setMessage(e instanceof Error ? e.message : "Unable to load alpha"); }
+    } catch (e) { setMessage(e instanceof Error ? e.message : "Unable to load submissions"); }
   };
   useEffect(() => { void load(); }, []);
 
@@ -41,31 +40,31 @@ export default function AlphaPage() {
     e.preventDefault(); setBusy(true); setMessage("");
     try {
       await api("/alpha", { method: "POST", body: JSON.stringify({ title, description, opportunityType: type, evidenceLinks: links.split("\n").map((x) => x.trim()).filter(Boolean) }) });
-      setTitle(""); setDescription(""); setLinks(""); setMessage("Alpha submitted for review. Points are awarded after verification."); await load();
+      setTitle(""); setDescription(""); setLinks(""); setMessage("Submitted for review. Approved submissions earn points."); await load();
     } catch (e) { setMessage(e instanceof Error ? e.message : "Submission failed"); } finally { setBusy(false); }
   };
 
   return (
     <main className="min-h-screen bg-[#f7f8fb] text-[#15151d] dark:bg-[#07070a] dark:text-zinc-100">
-      <SiteHeader />
+      
       <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
         <header className="border-b border-black/5 pb-7 dark:border-white/10">
           <div className="max-w-3xl">
-            <div className="text-[10px] font-black uppercase tracking-[.24em] text-violet-500 dark:text-violet-300">King of Alpha</div>
-            <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">Find it. Verify it. Earn it.</h1>
-            <p className="mt-3 text-sm leading-6 text-zinc-500">Share useful Web3 opportunities with evidence. Verified discoveries strengthen your reputation and earn points.</p>
+            <div className="text-[10px] font-black uppercase tracking-[.24em] text-violet-500 dark:text-violet-300">Community submissions</div>
+            <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">Share NFT opportunities</h1>
+            <p className="mt-3 text-sm leading-6 text-zinc-500">Share useful Web3 opportunities with evidence. Approved submissions earn points.</p>
           </div>
         </header>
 
-        <section className="mt-7 grid gap-4 md:grid-cols-3">
-          {[{ label: "Verified contributors", value: leaders.length }, { label: "Alpha submissions", value: submissions.length }, { label: "Verification standard", value: "Evidence first" }].map((stat) => (
+        <section className="mt-7 grid gap-4 md:grid-cols-2">
+          {[{ label: "Contributors with points", value: leaders.length }, { label: "Submissions", value: submissions.length }].map((stat) => (
             <div key={stat.label} className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0d0c11]"><div className="text-[9px] font-black uppercase tracking-[.15em] text-zinc-400">{stat.label}</div><div className="mt-3 text-xl font-semibold">{stat.value}</div></div>
           ))}
         </section>
 
         <div className="mt-5 grid gap-5 lg:grid-cols-[1.6fr_.9fr]">
           <section className="rounded-2xl border border-black/5 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#0d0c11] sm:p-7">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><div className="text-[9px] font-black uppercase tracking-[.18em] text-violet-500 dark:text-violet-300">Submit</div><h2 className="mt-1 text-2xl font-semibold">Share an alpha opportunity</h2></div><span className="text-[9px] font-black uppercase tracking-[.12em] text-zinc-400">Verified only = points</span></div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><div className="text-[9px] font-black uppercase tracking-[.18em] text-violet-500 dark:text-violet-300">Submit</div><h2 className="mt-1 text-2xl font-semibold">Share an opportunity</h2></div><span className="text-[9px] font-black uppercase tracking-[.12em] text-zinc-400">Verified only = points</span></div>
             <form onSubmit={submit} className="mt-6 space-y-3">
               <input value={title} onChange={(e) => setTitle(e.target.value)} required minLength={4} maxLength={160} placeholder="Opportunity title" className="w-full rounded-xl border border-black/10 bg-[#fafafa] px-4 py-3 text-sm outline-none focus:border-violet-400 dark:border-white/10 dark:bg-black/20" />
               <select value={type} onChange={(e) => setType(e.target.value)} className="w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm outline-none dark:border-white/10 dark:bg-[#111218]"><option value="MINT">Mint</option><option value="AIRDROP">Airdrop</option><option value="WL">Whitelist</option><option value="TRADING">Trading</option><option value="TOOL">Tool</option><option value="SECURITY">Security</option><option value="OTHER">Other</option></select>
@@ -92,8 +91,8 @@ export default function AlphaPage() {
         </div>
 
         <section className="mt-5 rounded-2xl border border-black/5 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#0d0c11] sm:p-7">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><div className="text-[9px] font-black uppercase tracking-[.18em] text-zinc-400">Discovery feed</div><h2 className="mt-1 text-2xl font-semibold">Verified alpha</h2></div><div className="flex items-center gap-3"><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search alpha" className="rounded-xl border border-black/10 bg-[#fafafa] px-4 py-2.5 text-xs outline-none dark:border-white/10 dark:bg-black/20" /><span className="text-[9px] font-black uppercase tracking-[.12em] text-zinc-400">{visibleSubmissions.length} results</span></div></div>
-          {visibleSubmissions.length === 0 ? <div className="mt-5 rounded-xl border border-dashed border-black/10 p-12 text-center text-sm text-zinc-500 dark:border-white/10">No verified alpha matches your search.</div> : <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><div className="text-[9px] font-black uppercase tracking-[.18em] text-zinc-400">Discovery feed</div><h2 className="mt-1 text-2xl font-semibold">Reviewed submissions</h2></div><div className="flex items-center gap-3"><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search submissions" className="rounded-xl border border-black/10 bg-[#fafafa] px-4 py-2.5 text-xs outline-none dark:border-white/10 dark:bg-black/20" /><span className="text-[9px] font-black uppercase tracking-[.12em] text-zinc-400">{visibleSubmissions.length} results</span></div></div>
+          {visibleSubmissions.length === 0 ? <div className="mt-5 rounded-xl border border-dashed border-black/10 p-12 text-center text-sm text-zinc-500 dark:border-white/10">No reviewed submissions match your search.</div> : <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {visibleSubmissions.map((submission) => <article key={submission.id} className="group rounded-2xl border border-black/5 bg-[#fafafa] p-5 transition hover:border-violet-300 dark:border-white/10 dark:bg-black/10 dark:hover:border-violet-500/40"><div className="flex items-center justify-between gap-3"><span className="rounded-full bg-violet-500/10 px-2.5 py-1 text-[8px] font-black uppercase tracking-[.1em] text-violet-500">{submission.opportunityType}</span><span className="text-[9px] text-emerald-500">{submission.status}</span></div><h3 className="mt-3 text-sm font-semibold group-hover:text-violet-500">{submission.title}</h3><p className="mt-2 line-clamp-3 text-xs leading-5 text-zinc-500">{submission.description}</p><div className="mt-5 flex items-center justify-between border-t border-black/5 pt-4 text-[9px] text-zinc-400 dark:border-white/5"><span>{submission.project?.name || "Community"}</span><span className="font-black text-violet-500">{submission.pointsAwarded ? `${submission.pointsAwarded} pts` : "Pending"}</span></div></article>)}
           </div>}
         </section>

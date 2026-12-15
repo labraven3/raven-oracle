@@ -2,11 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import RavenLogo from "@/components/RavenLogo";
+import {useTheme} from "@/contexts/ThemeContext";
 import { useRouter } from "next/navigation";
 import { API_BASE_URL } from "@/lib/api-config";
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const {theme,toggleTheme}=useTheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -40,16 +43,13 @@ export default function AdminLoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0b0a12] via-[#0f0d1a] to-[#0b0a12] px-4">
-      <div className="fixed inset-0 overflow-hidden pointer-events-none opacity-30">
-        <div className="absolute top-20 left-10 w-64 h-64 bg-violet-500/20 rounded-full blur-[120px]" />
-        <div className="absolute bottom-40 right-20 w-96 h-96 bg-blue-500/10 rounded-full blur-[140px]" />
-      </div>
+      <button className="ui-theme-control absolute top-5 right-5" type="button" aria-label="Toggle color theme" onClick={toggleTheme}>{theme==="dark"?"Light":"Dark"}</button>
 
       <div className="w-full max-w-md relative z-10">
         <div className="bg-[#0e0d16] border border-white/10 rounded-2xl p-8 backdrop-blur-xl shadow-2xl">
           <div className="text-center mb-8">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white font-black text-2xl mb-4 shadow-lg shadow-violet-500/50">R</div>
-            <h1 className="text-3xl font-black bg-gradient-to-r from-violet-400 to-purple-400 bg-clip-text text-transparent">Admin Panel</h1>
+            <div className="ui-auth-brand"><RavenLogo/></div>
+            <h1 className="text-3xl font-black ui-auth-title">Admin Panel</h1>
             <p className="text-sm text-zinc-500 mt-2">Raven Oracle Administration</p>
           </div>
 

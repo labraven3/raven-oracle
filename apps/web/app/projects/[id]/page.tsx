@@ -2,7 +2,6 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import SiteHeader from "../../../components/SiteHeader";
 import { API_BASE_URL } from "@/lib/api-config";
 
 type Raffle = { id: string; title: string; prizeName: string; prizeQuantity: number; startsAt: string; endsAt: string; status: string; winnerCount: number };
@@ -24,12 +23,12 @@ export default function ProjectDetail() {
     return () => controller.abort();
   }, [id]);
 
-  if (loading) return <main className="min-h-screen bg-[#06060a] text-zinc-400"><SiteHeader/><div className="mx-auto max-w-6xl p-10">Loading project…</div></main>;
-  if (error || !project || project.status !== "APPROVED") return <main className="min-h-screen bg-[#06060a] text-zinc-400"><SiteHeader/><div className="mx-auto max-w-2xl px-5 py-24"><Link href="/projects" className="text-xs text-violet-300">← Projects</Link><div className="mt-5 rounded-3xl border border-white/10 bg-[#0d0c11] p-8">{error || "Project is not publicly available."}</div></div></main>;
+  if (loading) return <main className="min-h-screen bg-[#06060a] text-zinc-400"><div className="mx-auto max-w-6xl p-10">Loading project…</div></main>;
+  if (error || !project || project.status !== "APPROVED") return <main className="min-h-screen bg-[#06060a] text-zinc-400"><div className="mx-auto max-w-2xl px-5 py-24"><Link href="/projects" className="text-xs text-violet-300">← Projects</Link><div className="mt-5 rounded-3xl border border-white/10 bg-[#0d0c11] p-8">{error || "Project is not publicly available."}</div></div></main>;
 
   const live = project.raffles.filter(r => r.status === "ACTIVE" || r.status === "SCHEDULED");
   return <main className="min-h-screen bg-[#06060a] text-zinc-100">
-    <SiteHeader/>
+    
     <div className="mx-auto max-w-6xl px-5 py-8">
       <Link href="/projects" className="text-xs text-zinc-500 hover:text-violet-300">← All Projects</Link>
       <section className="mt-5 overflow-visible rounded-3xl border border-white/10 bg-[#0d0c11] shadow-2xl shadow-black/20">

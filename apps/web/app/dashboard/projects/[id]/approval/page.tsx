@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import SiteHeader from "../../../../../components/SiteHeader";
 import { API_BASE_URL } from "@/lib/api-config";
 
 type Issue = { code: string; field: string; message: string };
@@ -43,7 +42,7 @@ export default function ProjectApprovalPage() {
 
   return (
     <main className="min-h-screen bg-[#06060a] text-zinc-100">
-      <SiteHeader />
+      
       <div className="mx-auto max-w-5xl px-5 py-10">
         <Link href={`/dashboard/projects/${id}`} className="text-xs text-zinc-500 hover:text-violet-300">← Project dashboard</Link>
         {loading ? <div className="py-20 text-center text-sm text-zinc-600">Checking project readiness…</div> : error && !data ? <div className="mt-6 rounded-2xl border border-red-500/20 bg-red-950/20 p-6 text-sm text-red-300">{error}</div> : data && (

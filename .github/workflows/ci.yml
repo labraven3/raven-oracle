@@ -18,6 +18,210 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm install
+      - run: npm ci
       - run: npm run build
       - run: npm run typecheck
+      - run: bash -n scripts/collab-local-preview.sh && bash -n deploy/staging/staging.sh
+      - run: node --test deploy/staging/validate-env.test.mjs deploy/staging/provider-preflight.test.mjs
+      - run: python3 -m py_compile scripts/collab-browser-smoke.py
+      - run: npx tsx --test apps/api/src/services/collabs/allocation-policy.test.ts apps/api/src/services/collabs/partner-policy.test.ts apps/api/src/services/collabs/protected-policy.test.ts apps/api/src/services/collabs/wallet-draw-policy.test.ts apps/api/src/services/collabs/snapshot-policy.test.ts apps/api/src/services/collabs/draw-evidence-policy.test.ts apps/api/src/services/collabs/settlement-policy.test.ts apps/api/src/services/collabs/mint-manifest-policy.test.ts apps/api/src/services/collabs/recovery-policy.test.ts apps/api/src/services/collabs/mint-root-policy.test.ts apps/api/src/services/collabs/intelligence-policy.test.ts apps/api/src/services/collabs/readiness-policy.test.ts
+
+  collab-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: raven_oracle
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d raven_oracle"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      NODE_ENV: test
+      JWT_SECRET: disposable-ci-test-secret-not-for-production-1234567890
+      DISCORD_BOT_TOKEN: mock-ci-token-never-use-outside-ci
+      RAVEN_COLLAB_TEST_DB: disposable-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx prisma migrate deploy
+      - run: npx tsx --test apps/api/src/services/collabs/protected-campaign.integration.test.ts
+
+  mint-gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.3.6
+          cache: false
+      - name: Test reference mint gate
+        working-directory: contracts/raven-mint
+        run: forge test -vv
+
+  collab-browser:
+    # Playwright 1.56 supports Noble; ubuntu-latest can move independently.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: raven_oracle
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d raven_oracle"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      NODE_ENV: test
+      JWT_SECRET: disposable-browser-ci-secret-not-for-production-1234567890
+      WEB_ORIGIN: http://127.0.0.1:3000
+      COLLAB_PLANNING_ENABLED: "true"
+      RAVEN_COLLAB_TEST_DB: disposable-browser-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - run: npx prisma migrate deploy
+      - name: Configure fixture paths
+        run: |
+          echo "RAVEN_BROWSER_FIXTURE_FILE=$RUNNER_TEMP/raven-browser-fixture.json" >> "$GITHUB_ENV"
+          echo "RAVEN_BROWSER_OUTPUT=$RUNNER_TEMP/raven-browser-output" >> "$GITHUB_ENV"
+      - run: npx tsx scripts/collab-browser-fixture.ts
+      - run: npm run build
+      - run: pip install playwright==1.56.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Real browser and API workflow
+        shell: bash
+        run: |
+          npm run start:api > "$RUNNER_TEMP/raven-api.log" 2>&1 &
+          api_pid=$!
+          npm run start --workspace apps/web -- --hostname 127.0.0.1 > "$RUNNER_TEMP/raven-web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true; rm -f "$RAVEN_BROWSER_FIXTURE_FILE"' EXIT
+          for attempt in {1..60}; do
+            if curl -fsS http://127.0.0.1:4000/api/health >/dev/null && curl -fsS http://127.0.0.1:3000/collabs >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3000/api/health >/dev/null
+          python scripts/collab-browser-smoke.py
+      - name: Print local server logs if browser fails
+        if: failure()
+        run: |
+          tail -n 60 "$RUNNER_TEMP/raven-api.log" 2>/dev/null || true
+          tail -n 60 "$RUNNER_TEMP/raven-web.log" 2>/dev/null || true
+      - name: Upload fixture-only screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: raven-browser-smoke-screenshots
+          path: ${{ runner.temp }}/raven-browser-output
+          if-no-files-found: ignore
+
+  staging-stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Start isolated staging stack
+        run: |
+          bash deploy/staging/staging.sh init https://staging.example.test
+          bash deploy/staging/staging.sh up
+          bash deploy/staging/staging.sh status
+          curl -fsSI http://127.0.0.1:3300/collabs | grep -i 'x-robots-tag: noindex, nofollow'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3300/api/collabs/workspaces)" = 401
+      - name: Staging administrator and read-only provider checks
+        run: |
+          bash deploy/staging/staging.sh admin admin@example.test > "$RUNNER_TEMP/staging-admin.txt"
+          if bash deploy/staging/staging.sh admin another@example.test >/dev/null 2>&1; then echo "Duplicate bootstrap unexpectedly succeeded"; exit 1; fi
+          node --input-type=module - "$RUNNER_TEMP/staging-admin.txt" <<'NODE'
+          import {readFileSync} from "node:fs";
+          const password=readFileSync(process.argv[2],"utf8").match(/^Password: (.+)$/m)?.[1];
+          if(!password)throw Error("Admin bootstrap did not produce a password");
+          const r=await fetch("http://127.0.0.1:3300/api/auth/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:"admin@example.test",password})});
+          const login=await r.json();
+          if(!r.ok||!login.success||!login.token)throw Error("Staging admin login failed: "+r.status);
+          const res=await fetch("http://127.0.0.1:3300/api/admin/collabs/readiness",{headers:{Authorization:"Bearer "+login.token}});
+          const data=await res.json();
+          if(!res.ok||!data.success||data.data.productionReady||data.data.config.settlement)throw Error("Staging readiness check failed");
+          NODE
+          rm -f "$RUNNER_TEMP/staging-admin.txt"
+          bash deploy/staging/staging.sh preflight
+      - name: Backup and restore rehearsal on disposable CI database
+        run: |
+          bash deploy/staging/staging.sh backup "$RUNNER_TEMP/staging.dump"
+          export RAVEN_STAGING_ENV_FILE="$PWD/deploy/staging/.env.staging"
+          dc(){ docker compose --env-file "$RAVEN_STAGING_ENV_FILE" -f deploy/staging/compose.yml "$@"; }
+          dc exec -T db createdb -U raven_staging raven_restore_ci
+          dc exec -T db pg_restore -U raven_staging -d raven_restore_ci --exit-on-error < "$RUNNER_TEMP/staging.dump"
+          dc exec -T db psql -U raven_staging -d raven_restore_ci -Atc 'SELECT count(*) FROM "_prisma_migrations";' | grep -E '^[1-9][0-9]*$'
+      - name: Diagnose staging startup if CI fails
+        if: failure()
+        run: |
+          if test -f deploy/staging/.env.staging; then
+            export RAVEN_STAGING_ENV_FILE="$PWD/deploy/staging/.env.staging"
+            docker compose --env-file "$RAVEN_STAGING_ENV_FILE" -f deploy/staging/compose.yml ps -a
+            docker compose --env-file "$RAVEN_STAGING_ENV_FILE" -f deploy/staging/compose.yml logs --tail=100 api web migrate
+          fi
+      - name: Clean disposable stack
+        if: always()
+        run: |
+          if test -f deploy/staging/.env.staging; then
+            export RAVEN_STAGING_ENV_FILE="$PWD/deploy/staging/.env.staging"
+            docker compose --env-file "$RAVEN_STAGING_ENV_FILE" -f deploy/staging/compose.yml down -v
+          fi
+
+  mint-manifest-chain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      RAVEN_ANVIL_TEST: disposable-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.3.6
+          cache: false
+      - run: npm ci
+      - run: forge build
+        working-directory: contracts/raven-mint
+      - name: Execute local EVM transactions using Raven manifests
+        run: |
+          anvil --host 127.0.0.1 --chain-id 31337 --silent > "$RUNNER_TEMP/anvil.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if cast chain-id --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          npx tsx apps/api/scripts/collab-anvil-smoke.ts

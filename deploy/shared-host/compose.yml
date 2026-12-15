@@ -1,0 +1,127 @@
+name: raven-shared-staging
+x-app: &app
+  image: ${APP_IMAGE:?Approved image required}
+  init: true
+  restart: "no"
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  pids_limit: 96
+  logging:
+    driver: local
+    options: {max-size: "5m", max-file: "3"}
+  networks: [private]
+x-api-env: &api-env
+  NODE_ENV: production
+  RAVEN_STAGING_MODE: "true"
+  DATABASE_URL: postgresql://raven_staging:${STAGING_DB_PASSWORD:?Required}@db:5432/raven_collab_staging
+  JWT_SECRET: ${JWT_SECRET:?Required}
+  WEB_ORIGIN: ${STAGING_ORIGIN:?Required}
+  PORT: "4000"
+  API_BIND_HOST: "0.0.0.0"
+  COLLAB_PLANNING_ENABLED: "true"
+  COLLAB_SNAPSHOT_ENABLED: "false"
+  COLLAB_EVIDENCE_ENABLED: "false"
+  COLLAB_SETTLEMENT_ENABLED: "false"
+  COLLAB_RECOVERY_ENABLED: "false"
+  COLLAB_AUTO_APPROVAL_ENABLED: "false"
+  COLLAB_AI_DRAFT_ENABLED: "false"
+  COLLAB_MINT_OBSERVATION_ENABLED: "false"
+services:
+  db:
+    image: ${DB_IMAGE:?Approved PostgreSQL image required}
+    restart: "no"
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.25
+    pids_limit: 96
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: local
+      options: {max-size: "5m", max-file: "3"}
+    environment:
+      POSTGRES_USER: raven_staging
+      POSTGRES_PASSWORD: ${STAGING_DB_PASSWORD:?Required}
+      POSTGRES_DB: raven_collab_staging
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "work_mem=2MB", "-c", "maintenance_work_mem=16MB", "-c", "max_connections=20"]
+    volumes: [staging-db:/var/lib/postgresql/data]
+    networks: [private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U raven_staging -d raven_collab_staging"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  migrate:
+    <<: *app
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    environment:
+      <<: *api-env
+      NODE_OPTIONS: --max-old-space-size=160
+    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+    depends_on:
+      db: {condition: service_healthy}
+  admin:
+    <<: *app
+    profiles: ["maintenance"]
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 0.5
+    environment:
+      <<: *api-env
+      NODE_OPTIONS: --max-old-space-size=320
+    entrypoint: ["node_modules/.bin/tsx", "deploy/staging/bootstrap-admin.ts"]
+    command: []
+    depends_on:
+      db: {condition: service_healthy}
+  api:
+    <<: *app
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.25
+    environment:
+      <<: *api-env
+      NODE_OPTIONS: --max-old-space-size=160
+    command: ["node", "apps/api/dist/server.js"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(async r=>{const x=await r.json();if(!r.ok||!x.success)process.exit(1)}).catch(()=>process.exit(1))"]
+      start_period: 60s
+      interval: 30s
+      timeout: 10s
+      retries: 12
+  web:
+    <<: *app
+    mem_limit: 320m
+    memswap_limit: 320m
+    cpus: 0.25
+    working_dir: /app/apps/web
+    # Resolve Next from the web workspace rather than assuming npm hoists it.
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        next_cli=$$(node -p 'require.resolve("next/dist/bin/next")')
+        exec node "$$next_cli" start --hostname 0.0.0.0 --port 3000
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=224
+      RAVEN_STAGING_MODE: "true"
+      API_INTERNAL_URL: http://api:4000
+    ports: ["127.0.0.1:3300:3000"]
+    networks: [private, edge]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(async r=>{if(!r.ok||!(await r.json()).success)process.exit(1)}).catch(()=>process.exit(1))"]
+      start_period: 60s
+      interval: 30s
+      timeout: 10s
+      retries: 12
+networks:
+  private:
+    internal: true
+  edge: {}
+volumes:
+  staging-db: {}

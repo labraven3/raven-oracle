@@ -210,6 +210,11 @@ model User {
   auditLogs AuditLog[] @relation("AuditActor")
   raffleTaskVerifications RaffleTaskVerification[]
   authAuditLogs AuthAuditLog[]
+  collabMemberships CollabMembership[]
+  collabProposals CollabAgreement[] @relation("CollabProposer")
+  verifiedCollabCommunities CollabCommunity[] @relation("CollabRepresentative")
+  collabAcceptances CollabAcceptance[]
+  protectedCollabEntries ProtectedCollabEntry[]
   @@index([status])
   @@index([createdAt])
 }
@@ -278,6 +283,7 @@ model Project {
   submittedBy User? @relation("ProjectSubmitter", fields: [submittedByUserId], references: [id], onDelete: SetNull)
   approvedBy User? @relation("ProjectApprover", fields: [approvedByUserId], references: [id], onDelete: SetNull)
   ratings ProjectRating[]
+  collabWorkspace CollabWorkspace?
   raffles Raffle[]
   alphaSubmissions AlphaSubmission[]
   chatChannels ChatChannel[]
@@ -577,4 +583,309 @@ model AuthAuditLog {
   @@index([event])
   @@index([createdAt])
   @@index([userId, event])
+}
+
+
+// Protected collaboration planning; independent of legacy raffle ownership.
+enum CollabRole {
+  FOUNDER
+  CM
+  AUDITOR
+}
+enum CollabTier {
+  GTD
+  FCFS
+}
+enum CollabState {
+  PROPOSED
+  RESERVED
+  CANCELLED
+  SETTLED
+}
+enum CollabLedgerAction {
+  RESERVE
+  RELEASE
+  DISTRIBUTE
+}
+model CollabWorkspace {
+  projectId String @id @db.Uuid
+  createdAt DateTime @default(now())
+  project Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  members CollabMembership[]
+  pools CollabPool[]
+  agreements CollabAgreement[]
+  mintTarget CollabMintTarget?
+  awards ProtectedCollabAward[]
+  offers CollabOffer[]
+  insiders CollabInsider[]
+  sealedAllowlist CollabSealedAllowlist?
+}
+model CollabMembership {
+  projectId String @db.Uuid
+  userId String @db.Uuid
+  role CollabRole
+  createdAt DateTime @default(now())
+  workspace CollabWorkspace @relation(fields: [projectId], references: [projectId], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@id([projectId, userId])
+  @@index([userId])
+}
+model CollabPool {
+  projectId String @db.Uuid
+  tier CollabTier
+  total Int
+  reserved Int @default(0)
+  distributed Int @default(0)
+  workspace CollabWorkspace @relation(fields: [projectId], references: [projectId], onDelete: Restrict)
+  @@id([projectId, tier])
+}
+model CollabAgreement {
+  id String @id @default(uuid()) @db.Uuid
+  projectId String @db.Uuid
+  proposedById String @db.Uuid
+  requestId String @db.Uuid
+  communityName String
+  communityUrl String
+  communityId String? @db.Uuid
+  community CollabCommunity? @relation(fields: [communityId], references: [id], onDelete: Restrict)
+  acceptance CollabAcceptance?
+  campaignPolicy String?
+  mintChain String?
+  mintAddress String?
+  campaign ProtectedCollabCampaign?
+  offerId String? @db.Uuid
+  offer CollabOffer? @relation(fields:[offerId],references:[id],onDelete:Restrict)
+  gtd Int
+  fcfs Int
+  state CollabState @default(PROPOSED)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workspace CollabWorkspace @relation(fields: [projectId], references: [projectId], onDelete: Restrict)
+  proposedBy User @relation("CollabProposer", fields: [proposedById], references: [id], onDelete: Restrict)
+  events CollabLedgerEvent[]
+  @@unique([projectId, requestId])
+  @@unique([offerId, communityId])
+  @@index([projectId, state])
+  @@index([communityId, state])
+}
+model CollabLedgerEvent {
+  id String @id @default(uuid()) @db.Uuid
+  agreementId String @db.Uuid
+  tier CollabTier
+  action CollabLedgerAction
+  count Int
+  actorUserId String? @db.Uuid
+  createdAt DateTime @default(now())
+  agreement CollabAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  @@unique([agreementId, tier, action])
+}
+
+model CollabCommunity {
+  id String @id @default(uuid()) @db.Uuid
+  name String
+  officialUrl String
+  discordGuildId String @unique
+  representativeId String @db.Uuid
+  representativeDiscordId String
+  verifiedAt DateTime @default(now())
+  revokedAt DateTime?
+  representative User @relation("CollabRepresentative", fields: [representativeId], references: [id], onDelete: Restrict)
+  agreements CollabAgreement[]
+  @@index([representativeId])
+}
+model CollabAcceptance {
+  agreementId String @id @db.Uuid
+  acceptedById String @db.Uuid
+  termsHash String
+  acceptedAt DateTime @default(now())
+  agreement CollabAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  acceptedBy User @relation(fields: [acceptedById], references: [id], onDelete: Restrict)
+}
+
+enum ProtectedCollabStatus {
+  OPEN
+  CANCELLED
+  SETTLED
+}
+model ProtectedCollabCampaign {
+  id String @id @default(uuid()) @db.Uuid
+  agreementId String @unique @db.Uuid
+  termsHash String
+  policyVersion String
+  opensAt DateTime
+  closesAt DateTime
+  status ProtectedCollabStatus @default(OPEN)
+  createdAt DateTime @default(now())
+  agreement CollabAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  entries ProtectedCollabEntry[]
+  drawSnapshot ProtectedDrawSnapshot?
+  drawEvidence ProtectedDrawEvidence?
+  settlement ProtectedCollabSettlement?
+  recovery ProtectedCampaignRecovery?
+  @@index([status, closesAt])
+}
+model ProtectedCollabEntry {
+  id String @id @default(uuid()) @db.Uuid
+  campaignId String @db.Uuid
+  userId String @db.Uuid
+  discordAccountId String
+  guildJoinedAt DateTime
+  verifiedAt DateTime
+  createdAt DateTime @default(now())
+  campaign ProtectedCollabCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  walletChallenges ProtectedWalletChallenge[]
+  walletProof ProtectedWalletProof?
+  award ProtectedCollabAward?
+  @@unique([campaignId, userId])
+  @@unique([campaignId, discordAccountId])
+  @@unique([id, campaignId])
+}
+
+model ProtectedWalletChallenge {
+  id String @id @default(uuid()) @db.Uuid
+  entryId String @db.Uuid
+  address String
+  message String
+  nonce String @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  entry ProtectedCollabEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  proof ProtectedWalletProof?
+  @@index([entryId, expiresAt])
+}
+model ProtectedWalletProof {
+  entryId String @id @db.Uuid
+  campaignId String @db.Uuid
+  challengeId String @unique @db.Uuid
+  address String
+  signature String
+  verifiedAt DateTime @default(now())
+  entry ProtectedCollabEntry @relation(fields: [entryId, campaignId], references: [id, campaignId], onDelete: Restrict)
+  challenge ProtectedWalletChallenge @relation(fields: [challengeId], references: [id], onDelete: Restrict)
+  @@unique([campaignId, address])
+  @@unique([entryId, campaignId])
+}
+
+model ProtectedDrawSnapshot {
+  campaignId String @id @db.Uuid
+  algorithmVersion String
+  snapshotHash String
+  receiptHash String
+  candidateCount Int
+  candidates Json
+  gtd Int
+  fcfs Int
+  beaconChainHash String
+  beaconRound Int
+  beaconAt DateTime
+  frozenAt DateTime
+  campaign ProtectedCollabCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+}
+
+model CollabMintTarget {
+  projectId String @id @db.Uuid
+  chain String
+  address String
+  reviewedById String @db.Uuid
+  reviewedAt DateTime @default(now())
+  workspace CollabWorkspace @relation(fields: [projectId], references: [projectId], onDelete: Restrict)
+  @@unique([chain, address])
+}
+
+model ProtectedDrawEvidence {
+  campaignId String @id @db.Uuid
+  receiptHash String
+  beaconRound Int
+  beaconSignature String
+  randomness String
+  witnessKey String
+  witnessSignature String
+  witnessedAt DateTime
+  verifiedAt DateTime @default(now())
+  result Json
+  campaign ProtectedCollabCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+}
+
+model ProtectedCollabSettlement {
+  campaignId String @id @db.Uuid
+  receiptHash String
+  evidenceHash String
+  algorithmVersion String
+  excludedEntryIds Json
+  gtdCount Int
+  fcfsCount Int
+  releasedGtd Int
+  releasedFcfs Int
+  settledAt DateTime @default(now())
+  campaign ProtectedCollabCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  awards ProtectedCollabAward[]
+}
+model ProtectedCollabAward {
+  entryId String @id @db.Uuid
+  campaignId String @db.Uuid
+  projectId String @db.Uuid
+  userId String @db.Uuid
+  discordAccountId String
+  address String
+  tier CollabTier
+  createdAt DateTime @default(now())
+  entry ProtectedCollabEntry @relation(fields: [entryId, campaignId], references: [id, campaignId], onDelete: Restrict)
+  settlement ProtectedCollabSettlement @relation(fields: [campaignId], references: [campaignId], onDelete: Restrict)
+  workspace CollabWorkspace @relation(fields: [projectId], references: [projectId], onDelete: Restrict)
+  @@unique([entryId, campaignId])
+  @@unique([projectId, userId])
+  @@unique([projectId, discordAccountId])
+  @@unique([projectId, address])
+}
+
+model CollabInsider {
+  projectId String @db.Uuid
+  userId String @db.Uuid
+  createdAt DateTime @default(now())
+  workspace CollabWorkspace @relation(fields:[projectId],references:[projectId],onDelete:Restrict)
+  @@id([projectId,userId])
+}
+model CollabOffer {
+  id String @id @default(uuid()) @db.Uuid
+  projectId String @db.Uuid
+  founderId String @db.Uuid
+  gtd Int
+  fcfs Int
+  mintChain String
+  mintAddress String
+  createdAt DateTime @default(now())
+  closedAt DateTime?
+  maxAutoCampaigns Int @default(0)
+  workspace CollabWorkspace @relation(fields:[projectId],references:[projectId],onDelete:Restrict)
+  agreements CollabAgreement[]
+  @@index([projectId,closedAt])
+}
+
+model CollabSealedAllowlist {
+  projectId String @id @db.Uuid
+  chain String
+  address String
+  commitment String
+  merkleRoot String?
+  entryCount Int
+  sealedById String @db.Uuid
+  sealedAt DateTime @default(now())
+  workspace CollabWorkspace @relation(fields:[projectId],references:[projectId],onDelete:Restrict)
+}
+
+model ProtectedCampaignRecovery {
+  campaignId String @id @db.Uuid
+  reason String
+  freezeBy DateTime
+  beaconRound Int
+  releasedGtd Int
+  releasedFcfs Int
+  recoveredAt DateTime @default(now())
+  campaign ProtectedCollabCampaign @relation(fields:[campaignId],references:[id],onDelete:Restrict)
+}
+
+model CollabAiDraftQuota {
+  day String @id
+  count Int @default(0)
 }

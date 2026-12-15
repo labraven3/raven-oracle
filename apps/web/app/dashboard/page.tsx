@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import SiteHeader from "../../components/SiteHeader";
 import { API_BASE_URL } from "@/lib/api-config";
 
 type User = { email: string | null; username?: string | null; displayName?: string | null; emailVerifiedAt?: string | null };
@@ -72,7 +71,7 @@ export default function DashboardPage() {
   if (loading) {
     return (
       <main className="min-h-screen bg-[#06060a] text-zinc-500 dark:bg-[#06060a]">
-        <SiteHeader />
+        
         <div className="mx-auto max-w-7xl px-5 py-20">Loading your dashboard…</div>
       </main>
     );
@@ -84,7 +83,7 @@ export default function DashboardPage() {
 
   return (
     <main className="min-h-screen bg-[#06060a] text-zinc-100">
-      <SiteHeader />
+      
       <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
         <section className="rounded-3xl border border-white/10 bg-[#0d0c11] p-5 sm:p-7">
           <div className="flex flex-col gap-5 border-b border-white/10 pb-6 lg:flex-row lg:items-end lg:justify-between">

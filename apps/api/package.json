@@ -13,11 +13,14 @@
     "typecheck": "npx --yes -p typescript@5.9.3 tsc --noEmit"
   },
   "dependencies": {
+    "@noble/curves": "1.9.7",
     "@prisma/adapter-pg": "^7.9.1",
     "@prisma/client": "^7.9.1",
     "@types/jsonwebtoken": "^9.0.10",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
+    "drand-client": "1.4.2",
+    "ethers": "6.16.0",
     "express": "^5.2.1",
     "express-rate-limit": "^8.6.2",
     "helmet": "^8.3.0",

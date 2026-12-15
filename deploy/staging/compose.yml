@@ -1,0 +1,76 @@
+name: raven-collab-staging
+x-app: &app
+  image: raven-collab-staging-app:local
+  build:
+    context: ../..
+    dockerfile: deploy/staging/Dockerfile
+  init: true
+  security_opt:
+    - no-new-privileges:true
+services:
+  db:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_USER: raven_staging
+      POSTGRES_PASSWORD: ${STAGING_DB_PASSWORD:?Run staging init first}
+      POSTGRES_DB: raven_collab_staging
+    volumes:
+      - staging-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U raven_staging -d raven_collab_staging"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  migrate:
+    <<: *app
+    environment:
+      DATABASE_URL: postgresql://raven_staging:${STAGING_DB_PASSWORD}@db:5432/raven_collab_staging
+    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+  api:
+    <<: *app
+    env_file: ${RAVEN_STAGING_ENV_FILE:?Use staging launcher}
+    environment:
+      NODE_ENV: production
+      RAVEN_STAGING_MODE: "true"
+      DATABASE_URL: postgresql://raven_staging:${STAGING_DB_PASSWORD}@db:5432/raven_collab_staging
+      WEB_ORIGIN: ${STAGING_ORIGIN:?Set a distinct HTTPS staging origin}
+      PORT: "4000"
+      API_BIND_HOST: "0.0.0.0"
+    command: ["node", "apps/api/dist/server.js"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(async r=>{if(!r.ok||!(await r.json()).success)process.exit(1)}).catch(()=>process.exit(1))"]
+      start_period: 45s
+      interval: 10s
+      timeout: 8s
+      retries: 18
+    restart: unless-stopped
+  web:
+    <<: *app
+    working_dir: /app/apps/web
+    command: ["npm", "run", "start", "--", "--hostname", "0.0.0.0", "--port", "3000"]
+    environment:
+      NODE_ENV: production
+      RAVEN_STAGING_MODE: "true"
+      API_INTERNAL_URL: http://api:4000
+    ports:
+      - "127.0.0.1:3300:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(async r=>{if(!r.ok||!(await r.json()).success)process.exit(1)}).catch(()=>process.exit(1))"]
+      start_period: 45s
+      interval: 10s
+      timeout: 8s
+      retries: 18
+    restart: unless-stopped
+volumes:
+  staging-db:

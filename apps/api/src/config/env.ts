@@ -6,6 +6,23 @@ dotenv.config({ override: true });
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
+  API_BIND_HOST: z.string().min(1).optional(),
+  RAVEN_STAGING_MODE: z.enum(["true","false"]).default("false"),
+  COLLAB_PLANNING_ENABLED: z.enum(["true", "false"]).default("false"),
+  COLLAB_SNAPSHOT_ENABLED: z.enum(["true", "false"]).default("false"),
+  COLLAB_AI_DRAFT_ENABLED: z.enum(["true","false"]).default("false"),
+  COLLAB_AI_API_KEY: z.string().min(1).optional(),
+  COLLAB_AI_MODEL: z.string().min(1).max(100).optional(),
+  COLLAB_AI_DAILY_LIMIT: z.coerce.number().int().min(1).max(100).default(20),
+  COLLAB_MINT_OBSERVATION_ENABLED: z.enum(["true","false"]).default("false"),
+  COLLAB_MINT_RPC_CHAIN: z.string().regex(/^eip155:[1-9][0-9]{0,14}$/).optional(),
+  COLLAB_MINT_RPC_URL: z.string().url().optional(),
+  COLLAB_RECOVERY_ENABLED: z.enum(["true", "false"]).default("false"),
+  COLLAB_EVIDENCE_ENABLED: z.enum(["true", "false"]).default("false"),
+  COLLAB_SETTLEMENT_ENABLED: z.enum(["true", "false"]).default("false"),
+  COLLAB_AUTO_APPROVAL_ENABLED: z.enum(["true","false"]).default("false"),
+  COLLAB_WITNESS_URL: z.string().url().optional(),
+  COLLAB_WITNESS_PUBLIC_KEY: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   WEB_ORIGIN: z.string().url("WEB_ORIGIN must be a valid URL").default("http://localhost:3000"),
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required").optional(),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters long"),
@@ -26,6 +43,14 @@ if (!parsedEnv.success) {
 }
 
 export const env = parsedEnv.data;
+
+if(env.RAVEN_STAGING_MODE==="true"){
+  const db=new URL(env.DATABASE_URL??"invalid:");
+  const origin=new URL(env.WEB_ORIGIN);
+  if(db.hostname!=="db"||db.port!=="5432"||db.pathname!=="/raven_collab_staging"||db.username!=="raven_staging"||origin.protocol!=="https:"||origin.origin!==env.WEB_ORIGIN||origin.hostname.endsWith(".")||["ravenoracle.xyz","www.ravenoracle.xyz"].includes(origin.hostname)||env.COLLAB_AI_DRAFT_ENABLED==="true"){
+    console.error("Staging isolation check failed.");process.exit(1);
+  }
+}
 
 if (env.NODE_ENV === "production") {
   const productionErrors: string[] = [];

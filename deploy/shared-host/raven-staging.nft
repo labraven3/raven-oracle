@@ -1,0 +1,20 @@
+# Dedicated output filter; never flush the host ruleset.
+# Verify the staging UID and subordinate UID range before loading.
+table inet raven_staging {
+  chain output {
+    type filter hook output priority 0; policy accept;
+    meta skuid { 1001, 165536-231071 } jump staging_egress
+  }
+  chain staging_egress {
+    ct state established,related accept
+    ip daddr 127.0.0.53 udp dport 53 accept
+    ip daddr 127.0.0.53 tcp dport 53 accept
+    meta nfproto ipv6 reject
+    oifname "lo" reject
+    fib daddr type local reject
+    ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4, 54.242.67.2/32 } reject
+    # Public HTTPS for digest pulls. Database/API also use a private network.
+    tcp dport 443 accept
+    reject
+  }
+}

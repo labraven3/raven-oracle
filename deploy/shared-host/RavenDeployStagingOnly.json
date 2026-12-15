@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Start only the administrator-approved Raven staging release. No caller parameters.",
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "startApprovedStaging",
+      "inputs": {
+        "timeoutSeconds": "900",
+        "runCommand": [
+          "/usr/local/sbin/raven-deploy-staging-only"
+        ]
+      }
+    }
+  ]
+}

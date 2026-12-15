@@ -1,0 +1,3 @@
+ALTER TYPE "CollabState" ADD VALUE 'SETTLED';
+ALTER TYPE "CollabLedgerAction" ADD VALUE 'DISTRIBUTE';
+ALTER TYPE "ProtectedCollabStatus" ADD VALUE 'SETTLED';

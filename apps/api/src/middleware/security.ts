@@ -4,7 +4,7 @@ import rateLimit from "express-rate-limit";
 import { env } from "../config/env.js";
 
 // Production site origins plus local Next.js development.
-const allowedOrigins = [
+const allowedOrigins = (env.RAVEN_STAGING_MODE==="true"?[env.WEB_ORIGIN]:[
   env.WEB_ORIGIN,
   "https://ravenoracle.xyz",
   "https://www.ravenoracle.xyz",
@@ -12,7 +12,7 @@ const allowedOrigins = [
   "http://127.0.0.1:3000",
   "http://localhost:3001",
   "http://127.0.0.1:3001",
-].filter((origin, index, list) => Boolean(origin) && list.indexOf(origin) === index);
+]).filter((origin, index, list) => Boolean(origin) && list.indexOf(origin) === index);
 
 const commonRateLimitOptions = {
   standardHeaders: "draft-8" as const,

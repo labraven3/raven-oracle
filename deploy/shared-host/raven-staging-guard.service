@@ -1,0 +1,10 @@
+[Unit]
+Description=Raven staging-only egress firewall
+After=nftables.service
+Before=user@1001.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /opt/raven-staging/control/raven-staging.nft
+[Install]
+WantedBy=multi-user.target

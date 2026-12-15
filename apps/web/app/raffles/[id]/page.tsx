@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import SiteHeader from "../../../components/SiteHeader";
 import RaffleCaptchaGate from "../../../components/RaffleCaptchaGate";
 import { API_BASE_URL } from "@/lib/api-config";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -220,15 +219,15 @@ export default function RafflePage() {
     }
   };
 
-  if (loading) return <main className={`min-h-screen ${page}`}><SiteHeader /><div className={`mx-auto max-w-6xl px-5 py-16 ${muted}`}>Loading raffle…</div></main>;
-  if (!raffle) return <main className={`min-h-screen ${page}`}><SiteHeader /><div className={`mx-auto max-w-2xl px-5 py-20 text-center ${muted}`}>{message || "Raffle not found"}</div></main>;
+  if (loading) return <main className={`min-h-screen ${page}`}><div className={`mx-auto max-w-6xl px-5 py-16 ${muted}`}>Loading raffle…</div></main>;
+  if (!raffle) return <main className={`min-h-screen ${page}`}><div className={`mx-auto max-w-2xl px-5 py-20 text-center ${muted}`}>{message || "Raffle not found"}</div></main>;
 
   const banner = raffle.project?.bannerUrl;
   const statusTone = raffle.status === "ACTIVE" ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "border-black/10 bg-black/5 text-zinc-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300";
 
   return (
     <main className={`min-h-screen ${page}`}>
-      <SiteHeader />
+      
       <RaffleCaptchaGate raffleId={id}>
         <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 sm:py-9 lg:px-8">
           <Link href="/raffles" className={`text-xs font-medium ${muted} hover:text-violet-500`}>← All Raffles</Link>

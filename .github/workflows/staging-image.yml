@@ -1,0 +1,156 @@
+name: Staging immutable image
+on:
+  push:
+    branches: [feat/raven-collabs-premium-foundation]
+permissions:
+  contents: read
+concurrency:
+  group: raven-staging-image-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test same image under shared-host limits
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 --build-arg RAVEN_RELEASE_SHA="$GITHUB_SHA" -f deploy/staging/Dockerfile -t raven-shared-ci:local .
+          docker pull --platform linux/amd64 postgres:16-bookworm
+          db=$(docker image inspect postgres:16-bookworm --format '{{index .RepoDigests 0}}')
+          umask 077
+          printf 'APP_IMAGE=raven-shared-ci:local\nDB_IMAGE=%s\nSTAGING_ORIGIN=https://staging.example.test\nSTAGING_DB_PASSWORD=%s\nJWT_SECRET=%s\n' "$db" "$(openssl rand -hex 24)" "$(openssl rand -hex 48)" > "$RUNNER_TEMP/shared.env"
+          dc(){ docker compose --env-file "$RUNNER_TEMP/shared.env" -f deploy/shared-host/compose.yml "$@"; }
+          dc up -d --no-build --pull never --wait --wait-timeout 600
+          curl -fsS http://127.0.0.1:3300/api/health
+          curl -fsS http://127.0.0.1:3300/ > "$RUNNER_TEMP/raven-home.html"
+          # Read element text, not raw markup or serialized Next.js payloads.
+          python3 - "$RUNNER_TEMP/raven-home.html" <<'PY'
+          import sys
+          from html.parser import HTMLParser
+
+          class HomeParser(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True)
+                  self.elements = []
+                  self.active = None
+                  self.ignored = None
+
+              def handle_starttag(self, tag, attrs):
+                  if tag in ("script", "style", "template"):
+                      self.ignored = tag
+                  if self.ignored:
+                      return
+                  if tag in ("h1", "h2", "a"):
+                      self.active = (tag, dict(attrs), [])
+
+              def handle_data(self, data):
+                  if self.active and not self.ignored:
+                      self.active[2].append(data)
+
+              def handle_endtag(self, tag):
+                  if self.ignored:
+                      if tag == self.ignored:
+                          self.ignored = None
+                      return
+                  if self.active and self.active[0] == tag:
+                      kind, attrs, parts = self.active
+                      self.elements.append((kind, attrs, " ".join("".join(parts).split())))
+                      self.active = None
+
+          parser = HomeParser()
+          with open(sys.argv[1], encoding="utf-8") as source:
+              parser.feed(source.read())
+          parser.close()
+          checks = [
+              ("h1", None, "NFT raffles and whitelist collaborations"),
+              ("h2", None, "Raffles"),
+              ("h2", None, "Whitelist collaborations"),
+              ("h2", None, "NFT projects"),
+              ("a", "/raffles", "Browse raffles"),
+              ("a", "/projects/new", "Create a project"),
+              ("a", "/collabs/workspace", "Open founder workspace ↗"),
+          ]
+          for tag, href, expected in checks:
+              if not any(kind == tag and (href is None or attrs.get("href") == href)
+                         and label == expected for kind, attrs, label in parser.elements):
+                  raise SystemExit(f"Homepage smoke check failed: missing {tag} {expected!r} (href={href!r})")
+              print(f"Homepage smoke check passed: {tag} {expected}")
+          PY
+          grep -Fq "${GITHUB_SHA:0:7}" "$RUNNER_TEMP/raven-home.html"
+          curl -fsSI http://127.0.0.1:3300/collabs | grep -i 'x-robots-tag: noindex, nofollow'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3300/api/collabs/workspaces)" = 401
+          for pair in db:268435456 api:268435456 web:335544320; do
+            service=${pair%:*}; limit=${pair#*:}
+            id=$(dc ps -q "$service")
+            test "$(docker inspect --format '{{.HostConfig.Memory}}' "$id")" = "$limit"
+            test "$(docker inspect --format '{{.State.OOMKilled}}' "$id")" = false
+          done
+          dc exec -T api node -e "fetch('https://example.com',{signal:AbortSignal.timeout(3000)}).then(()=>process.exit(1)).catch(()=>process.exit(0))"
+          # Bootstrap in an isolated maintenance container, not the live 256 MiB API.
+          dc stop web api
+          dc run --rm -T --no-deps --pull never admin admin@example.test > "$RUNNER_TEMP/shared-admin.txt"
+          if dc run --rm -T --no-deps --pull never admin duplicate@example.test >/dev/null 2>&1; then
+            echo "Duplicate admin bootstrap unexpectedly succeeded"; exit 1
+          fi
+          dc up -d --no-build --pull never --wait --wait-timeout 600
+          python3 - "$RUNNER_TEMP/shared-admin.txt" <<'PY'
+          import json, re, sys, urllib.request
+          password = re.search(r"^Password: (.+)$", open(sys.argv[1]).read(), re.M).group(1)
+          req = urllib.request.Request("http://127.0.0.1:3300/api/auth/admin/login", data=json.dumps({"email":"admin@example.test","password":password}).encode(), headers={"Content-Type":"application/json"})
+          with urllib.request.urlopen(req, timeout=30) as response:
+              result = json.load(response)
+              assert result["success"] and result["token"]
+          PY
+          rm -f "$RUNNER_TEMP/shared-admin.txt"
+          printf '%s\n' "$db" > "$RUNNER_TEMP/db-digest"
+      - name: Publish tested image and immutable release manifest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image=ghcr.io/labraven3/raven-oracle-staging
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          docker tag raven-shared-ci:local "$image:$GITHUB_SHA"
+          docker push "$image:$GITHUB_SHA"
+          app=$(docker image inspect "$image:$GITHUB_SHA" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$image@sha256:" | head -1)
+          db=$(cat "$RUNNER_TEMP/db-digest")
+          [[ "$app" =~ ^ghcr\.io/labraven3/raven-oracle-staging@sha256:[a-f0-9]{64}$ ]]
+          [[ "$db" =~ ^(docker\.io/library/)?postgres@sha256:[a-f0-9]{64}$ ]]
+          db="docker.io/library/postgres@${db#*@}"
+          printf 'APP_IMAGE=%s\nDB_IMAGE=%s\n' "$app" "$db" > "$RUNNER_TEMP/approved-release.env"
+          printf 'Source commit: %s\nApp: %s\nPostgres: %s\n' "$GITHUB_SHA" "$app" "$db" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: approved-release-${{ github.sha }}
+          path: ${{ runner.temp }}/approved-release.env
+          if-no-files-found: error
+      - name: Diagnose disposable test failure
+        if: failure()
+        run: |
+          if test -f "$RUNNER_TEMP/shared.env"; then
+            docker compose --env-file "$RUNNER_TEMP/shared.env" -f deploy/shared-host/compose.yml ps -a
+            for svc in web api db migrate; do
+              echo "::group::$svc logs"
+              docker compose --env-file "$RUNNER_TEMP/shared.env" -f deploy/shared-host/compose.yml logs --tail=30 "$svc" || true
+              id=$(docker compose --env-file "$RUNNER_TEMP/shared.env" -f deploy/shared-host/compose.yml ps -aq "$svc")
+              if test -n "$id"; then docker inspect --format '{{json .State}}' "$id"; fi
+              echo "::endgroup::"
+            done
+          fi
+      - name: Clean disposable stack
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/shared.env"; then
+            docker compose --env-file "$RUNNER_TEMP/shared.env" -f deploy/shared-host/compose.yml down -v
+            rm -f "$RUNNER_TEMP/shared.env"
+          fi

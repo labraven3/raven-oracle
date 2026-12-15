@@ -1,0 +1,17 @@
+.git
+**/node_modules
+**/.next
+**/dist
+**/build
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.log
+**/*.dump
+**/*.backup
+**/__pycache__
+**/coverage
+**/witness-records
+contracts/raven-mint/out
+contracts/raven-mint/cache

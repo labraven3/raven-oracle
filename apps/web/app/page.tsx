@@ -11,7 +11,9 @@ type Raffle = {
   prizeName: string;
   prizeQuantity: number;
   endsAt: string;
+  startsAt?: string;
   status: string;
+  raffleStatus?: string;
   project?: { name?: string | null; logoUrl?: string | null } | null;
   _count?: { entries: number };
 };
@@ -28,78 +30,6 @@ type Project = {
     standard?: string;
   } | null;
 };
-
-type Collection = {
-  name: string;
-  chain: string;
-  sources: string[];
-  tone: string;
-  subtitle: string;
-};
-
-type Ecosystem = {
-  name: string;
-  logo: string;
-  fallbackLogo?: string;
-  color: string;
-  fallback: string;
-};
-
-// Use stable, real artwork URLs instead of the older SeaDN/IPFS links that were
-// intermittently returning broken images in production.
-const COLLECTIONS: Collection[] = [
-  {
-    name: "CryptoPunks",
-    chain: "Ethereum",
-    sources: [
-      "https://cryptopunks.app/api/punks/2008/image",
-      "https://coin-images.coingecko.com/nft_contracts/images/270/small_2x/cryptopunks.png?1707287245",
-    ],
-    tone: "from-cyan-300 via-sky-500 to-indigo-700",
-    subtitle: "10,000 pixel legends",
-  },
-  {
-    name: "Bored Ape Yacht Club",
-    chain: "Ethereum",
-    sources: [
-      "https://coinspot-nfts.s3-ap-southeast-2.amazonaws.com/0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d/400px/1722.png",
-      "https://coin-images.coingecko.com/nft_contracts/images/20/small_2x/bored-ape-yacht-club.png?1707287177",
-    ],
-    tone: "from-amber-300 via-orange-500 to-red-700",
-    subtitle: "10,000 iconic apes",
-  },
-  {
-    name: "Pudgy Penguins",
-    chain: "Ethereum",
-    sources: [
-      "https://www.coinrank.io/wp-content/uploads/2024/12/Pudgy-Penguins-NFT-1.webp",
-      "https://coin-images.coingecko.com/nft_contracts/images/38/small_2x/pudgy.jpg?1730778323",
-    ],
-    tone: "from-sky-200 via-cyan-400 to-blue-700",
-    subtitle: "8,888 penguins",
-  },
-  {
-    name: "Azuki",
-    chain: "Ethereum",
-    sources: [
-      "https://azk.imgix.net/big_azukis/a-3309.png?w=1200&h=1200&fit=crop",
-      "https://azk.imgix.net/big_azukis/a-253.png?w=1200&h=1200&fit=crop",
-    ],
-    tone: "from-rose-300 via-fuchsia-500 to-violet-700",
-    subtitle: "10,000 anime-inspired NFTs",
-  },
-];
-
-const ECOSYSTEMS: Ecosystem[] = [
-  { name: "Bitcoin", logo: "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/bitcoin.svg", fallbackLogo: "https://cdn.simpleicons.org/bitcoin/F7931A", color: "#F7931A", fallback: "BTC" },
-  { name: "Sui", logo: "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/sui.svg", fallbackLogo: "https://cdn.simpleicons.org/sui/6FBCF0", color: "#6FBCF0", fallback: "SUI" },
-  { name: "Solana", logo: "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/solana.svg", fallbackLogo: "https://cdn.simpleicons.org/solana/14F195", color: "#14F195", fallback: "SOL" },
-  { name: "Ethereum", logo: "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/ethereum.svg", fallbackLogo: "https://cdn.simpleicons.org/ethereum/627EEA", color: "#627EEA", fallback: "ETH" },
-  { name: "Robinhood Chain", logo: "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/robinhood.svg", fallbackLogo: "https://cdn.simpleicons.org/robinhood/CCFF00", color: "#CCFF00", fallback: "RH" },
-  { name: "Ink", logo: "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/ink.svg", fallbackLogo: "https://cdn.simpleicons.org/ink/7B61FF", color: "#7B61FF", fallback: "INK" },
-  { name: "Arc", logo: "https://cms-images.arc.xyz/arc-logomark-white.svg", fallbackLogo: "https://cdn.simpleicons.org/arc/FFFFFF", color: "#FFFFFF", fallback: "ARC" },
-  { name: "Monad", logo: "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/monad.svg", fallbackLogo: "https://cdn.simpleicons.org/monad/6E54FF", color: "#6E54FF", fallback: "MON" },
-];
 
 async function readHome() {
   const response = await fetch(`${API_BASE_URL}/home`, { cache: "no-store" });
@@ -137,228 +67,6 @@ function Logo({ src, name }: { src?: string | null; name: string }) {
   );
 }
 
-function CollectionVisual({ collection }: { collection: Collection }) {
-  const [sourceIndex, setSourceIndex] = useState(0);
-
-  useEffect(() => setSourceIndex(0), [collection.name]);
-
-  const rawSource = collection.sources[sourceIndex];
-
-  return (
-    <div className={`relative h-full w-full overflow-hidden rounded-[27px] bg-gradient-to-br ${collection.tone}`}>
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_22%_18%,rgba(255,255,255,.36),transparent_26%),radial-gradient(circle_at_82%_78%,rgba(255,255,255,.14),transparent_30%)]" />
-      <div className="absolute inset-2 rounded-[23px] border border-white/25" />
-
-      <div className="absolute inset-[7%] overflow-hidden rounded-[24px] border border-white/25 bg-black/20 shadow-[0_24px_70px_rgba(0,0,0,.34)] backdrop-blur-[2px]">
-        <img
-          key={rawSource}
-          src={rawSource}
-          alt={collection.name}
-          referrerPolicy="no-referrer"
-          onError={() =>
-            setSourceIndex((value) =>
-              value + 1 < collection.sources.length ? value + 1 : value,
-            )
-          }
-          className="h-full w-full object-cover"
-        />
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,.15),transparent_26%,transparent_58%,rgba(0,0,0,.78))]" />
-        <div className="pointer-events-none absolute left-4 top-4 h-2 w-2 rounded-full bg-white/80 shadow-[0_0_16px_rgba(255,255,255,.9)]" />
-      </div>
-
-      <div className="absolute left-5 right-5 top-5 z-10 flex items-center justify-between">
-        <span className="rounded-full border border-white/20 bg-black/25 px-2.5 py-1 text-[7px] font-black uppercase tracking-[.2em] text-white/85 backdrop-blur-md">
-          {collection.chain}
-        </span>
-        <span className="rounded-full border border-white/20 bg-white/15 px-2.5 py-1 text-[7px] font-black uppercase tracking-[.18em] text-white/90 backdrop-blur-md">
-          OG
-        </span>
-      </div>
-
-      <div className="absolute bottom-5 left-5 right-5 z-10">
-        <div className="text-[9px] font-black uppercase tracking-[.18em] text-white/70">OG collection</div>
-        <div className="mt-1 text-base font-black text-white sm:text-lg">{collection.name}</div>
-      </div>
-    </div>
-  );
-}
-
-function EcosystemLogo({ ecosystem }: { ecosystem: Ecosystem }) {
-  // The jsDelivr Simple Icons files are monochrome by default, which made the
-  // ecosystem logos appear black. Start with the colored Simple Icons endpoint,
-  // then fall back to the original logo URL, then to the text mark.
-  const sources = [ecosystem.fallbackLogo, ecosystem.logo].filter(Boolean) as string[];
-  const [sourceIndex, setSourceIndex] = useState(0);
-
-  useEffect(() => setSourceIndex(0), [ecosystem.name, ecosystem.logo, ecosystem.fallbackLogo]);
-
-  if (sourceIndex >= sources.length) {
-    return (
-      <span className="text-[8px] font-black" style={{ color: ecosystem.color }}>
-        {ecosystem.fallback}
-      </span>
-    );
-  }
-
-  return (
-    <img
-      src={sources[sourceIndex]}
-      alt={ecosystem.name}
-      referrerPolicy="no-referrer"
-      onError={() => setSourceIndex((value) => value + 1)}
-      className="h-full w-full object-contain"
-    />
-  );
-}
-
-function OgShowcase() {
-  const { theme } = useTheme();
-  const isLight = theme === "light";
-  const [index, setIndex] = useState(0);
-  const [ecoIndex, setEcoIndex] = useState(0);
-  const collection = COLLECTIONS[index];
-  const ecosystem = ECOSYSTEMS[ecoIndex];
-
-  useEffect(() => {
-    const collectionTimer = window.setInterval(
-      () => setIndex((value) => (value + 1) % COLLECTIONS.length),
-      5000,
-    );
-    const ecosystemTimer = window.setInterval(
-      () => setEcoIndex((value) => (value + 1) % ECOSYSTEMS.length),
-      3000,
-    );
-    return () => {
-      window.clearInterval(collectionTimer);
-      window.clearInterval(ecosystemTimer);
-    };
-  }, []);
-
-  return (
-    <div
-      className={`relative min-h-[360px] overflow-hidden rounded-[30px] border sm:min-h-[470px] ${
-        isLight
-          ? "border-violet-100 bg-[radial-gradient(circle_at_50%_35%,rgba(196,181,253,.42),transparent_34%),radial-gradient(circle_at_15%_80%,rgba(224,242,254,.52),transparent_30%),#fff"
-          : "border-white/10 bg-[#08070e]"
-      }`}
-    >
-      <style jsx>{`
-        @keyframes ravenOgEnter {
-          0% { opacity: 0; transform: translateY(24px) scale(.92) rotateX(8deg) rotateY(-10deg); }
-          100% { opacity: 1; transform: translateY(0) scale(1) rotateX(0deg) rotateY(0deg); }
-        }
-        @keyframes ravenOgFloat {
-          0%, 100% { transform: translateY(0) rotateX(0deg) rotateY(-1deg); }
-          50% { transform: translateY(-9px) rotateX(1.5deg) rotateY(1.5deg); }
-        }
-        @keyframes ravenOgGlow {
-          0%, 100% { opacity: .55; transform: scale(.96); }
-          50% { opacity: .9; transform: scale(1.04); }
-        }
-        @keyframes ravenOgProgress {
-          from { width: 0%; }
-          to { width: 100%; }
-        }
-        @keyframes ravenOgShine {
-          0% { transform: translateX(-120%); opacity: 0; }
-          18% { opacity: .45; }
-          42% { opacity: .08; }
-          100% { transform: translateX(140%); opacity: 0; }
-        }
-      `}</style>
-
-      <div className="pointer-events-none absolute -left-16 top-12 h-44 w-44 rounded-full bg-violet-400/20 blur-[80px]" style={{ animation: "ravenOgGlow 4.5s ease-in-out infinite" }} />
-      <div className="pointer-events-none absolute -right-20 bottom-8 h-52 w-52 rounded-full bg-cyan-300/15 blur-[90px]" style={{ animation: "ravenOgGlow 5.5s ease-in-out .6s infinite" }} />
-
-      <div className="absolute left-5 right-5 top-5 z-20 flex items-center justify-between sm:left-6 sm:right-6 sm:top-6">
-        <div
-          className={`rounded-full border px-3 py-2 text-[8px] font-black uppercase tracking-[.2em] backdrop-blur-xl ${
-            isLight
-              ? "border-violet-200 bg-white/80 text-violet-700 shadow-[0_8px_30px_rgba(124,58,237,.08)]"
-              : "border-white/10 bg-black/35 text-violet-200"
-          }`}
-        >
-          ✦ OG Collections
-        </div>
-
-        <div className={`flex items-center gap-2 rounded-full border px-2 py-1.5 backdrop-blur-xl ${isLight ? "border-slate-200 bg-white/75" : "border-white/10 bg-black/25"}`}>
-          {COLLECTIONS.map((item, i) => (
-            <button
-              aria-label={`Show ${item.name}`}
-              key={item.name}
-              onClick={() => setIndex(i)}
-              className="relative h-1.5 w-7 overflow-hidden rounded-full bg-black/10 dark:bg-white/15"
-            >
-              {i === index ? (
-                <span
-                  key={`progress-${index}`}
-                  className="absolute inset-y-0 left-0 rounded-full bg-violet-500"
-                  style={{ animation: "ravenOgProgress 5s linear both" }}
-                />
-              ) : null}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="absolute inset-x-0 top-[62px] flex justify-center px-5 sm:top-[70px] sm:px-8">
-        <div className="relative [perspective:1200px]">
-          <div
-            key={collection.name}
-            className="relative h-[255px] w-[255px] transform-gpu sm:h-[345px] sm:w-[345px]"
-            style={{ animation: "ravenOgEnter .7s cubic-bezier(.22,.8,.22,1) both, ravenOgFloat 5s ease-in-out .7s infinite" }}
-          >
-            <div className={`absolute -inset-7 rounded-[46px] blur-3xl ${isLight ? "bg-violet-300/35" : "bg-violet-500/20"}`} style={{ animation: "ravenOgGlow 4s ease-in-out infinite" }} />
-            <div className={`relative h-full w-full rounded-[34px] border p-2 shadow-[0_30px_80px_rgba(15,23,42,.18)] sm:p-3 ${isLight ? "border-white/80 bg-white/65" : "border-white/15 bg-white/[.06]"}`}>
-              <div className="relative h-full w-full overflow-hidden rounded-[29px] [transform-style:preserve-3d]">
-                <CollectionVisual collection={collection} />
-                <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[29px]">
-                  <div className="absolute -left-1/2 top-0 h-full w-[45%] skew-x-[-18deg] bg-gradient-to-r from-transparent via-white/30 to-transparent" style={{ animation: "ravenOgShine 5s ease-in-out 1s infinite" }} />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="absolute bottom-4 left-4 right-4 z-20 flex items-center justify-between gap-3 sm:bottom-6 sm:left-6 sm:right-6">
-        <div
-          className={`flex min-w-0 items-center gap-3 rounded-2xl border px-3 py-2.5 backdrop-blur-xl sm:px-4 sm:py-3 ${
-            isLight
-              ? "border-violet-100 bg-white/85 shadow-[0_12px_36px_rgba(124,58,237,.10)]"
-              : "border-white/10 bg-black/45"
-          }`}
-        >
-          <div
-            className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl p-2 ${isLight ? "bg-slate-100" : "bg-white/10"}`}
-            style={{ boxShadow: `0 0 22px ${ecosystem.color}33` }}
-          >
-            <EcosystemLogo ecosystem={ecosystem} />
-          </div>
-          <div className="min-w-0">
-            <div className={`text-[7px] font-black uppercase tracking-[.2em] ${isLight ? "text-violet-500" : "text-zinc-500"}`}>
-              Ecosystem
-            </div>
-            <div className={`truncate text-xs font-black ${isLight ? "text-zinc-900" : "text-white"}`}>
-              {ecosystem.name}
-            </div>
-          </div>
-        </div>
-
-        <div
-          className={`hidden rounded-full border px-3 py-2 text-[8px] font-black uppercase tracking-[.16em] backdrop-blur-xl sm:block ${
-            isLight
-              ? "border-slate-200 bg-white/75 text-slate-500"
-              : "border-white/10 bg-black/30 text-zinc-400"
-          }`}
-        >
-          {collection.subtitle}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function ProjectCard({ project }: { project: Project }) {
   const metadata = project.metadata ?? {};
   const mintDate = metadata.mintDate
@@ -368,9 +76,9 @@ function ProjectCard({ project }: { project: Project }) {
   return (
     <Link
       href={`/projects/${project.id}`}
-      className="group overflow-hidden rounded-2xl border border-white/[.08] bg-white/[.025] transition duration-300 hover:-translate-y-1 hover:border-violet-500/40"
+      className="ui-project-card group overflow-hidden border"
     >
-      <div className="relative h-36 overflow-hidden border-b border-white/[.06] bg-gradient-to-br from-violet-600/20 via-fuchsia-500/10 to-cyan-400/10">
+      <div className="relative h-36 overflow-hidden border-b border-white/[.06] ui-art-surface">
         {project.bannerUrl ? (
           <img
             src={project.bannerUrl}
@@ -379,9 +87,9 @@ function ProjectCard({ project }: { project: Project }) {
             className="h-full w-full object-cover opacity-90 transition duration-500 group-hover:scale-105"
           />
         ) : (
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_40%,rgba(139,92,246,.35),transparent_35%),radial-gradient(circle_at_80%_60%,rgba(34,211,238,.18),transparent_30%)]" />
+          <div className="absolute inset-0 ui-art-surface" />
         )}
-        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/85 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-16 pointer-events-none" />
         <div className="absolute bottom-3 left-4">
           <Logo src={project.logoUrl} name={project.name} />
         </div>
@@ -416,11 +124,13 @@ function ProjectCard({ project }: { project: Project }) {
 }
 
 export default function HomePage() {
-  const [data, setData] = useState<{ projects: Project[]; raffles: Raffle[] }>({
-    projects: [],
-    raffles: [],
-  });
+  const { theme } = useTheme();
+  const light = theme === "light";
+  const [data, setData] = useState<{ projects: Project[]; raffles: Raffle[] }>({ projects: [], raffles: [] });
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"live" | "upcoming" | "all">("live");
 
   useEffect(() => {
     let active = true;
@@ -433,98 +143,114 @@ export default function HomePage() {
         }
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : "Unable to load live data");
+      } finally {
+        if (active) setLoading(false);
       }
     };
-    load();
+    void load();
     const timer = window.setInterval(load, 15000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
+    return () => { active = false; window.clearInterval(timer); };
   }, []);
 
-  const activeRaffles = useMemo(
-    () => data.raffles.filter((raffle) => raffle.status === "PUBLISHED"),
-    [data.raffles],
-  );
+  const isLive = (raffle: Raffle) => ["ACTIVE", "PUBLISHED"].includes(raffle.raffleStatus ?? raffle.status);
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleRaffles = useMemo(() => data.raffles.filter((raffle) => {
+    const status = raffle.raffleStatus ?? raffle.status;
+    const live = status === "ACTIVE" || status === "PUBLISHED";
+    const matches = [raffle.title, raffle.prizeName, raffle.project?.name ?? ""].join(" ").toLowerCase().includes(normalizedQuery);
+    return matches && (filter === "all" || (filter === "live" ? live : status === "SCHEDULED"));
+  }), [data.raffles, filter, normalizedQuery]);
+  const raffleEmptyMessage = error
+    ? "Raffle feed unavailable."
+    : normalizedQuery
+      ? "No raffles match your search."
+      : filter === "live"
+        ? "No active raffles."
+        : filter === "upcoming"
+          ? "No upcoming raffles."
+          : "No raffles listed yet.";
+  const visibleProjects = data.projects.filter((project) => project.name.toLowerCase().includes(normalizedQuery));
+  const panel = light ? "border-slate-200 bg-white text-slate-900" : "border-white/10 bg-[#111118] text-zinc-100";
+  const muted = light ? "text-slate-600" : "text-zinc-400";
 
   return (
-    <main className="min-h-screen bg-[#050509] text-white">
-      <section className="mx-auto max-w-7xl px-4 pb-10 pt-10 sm:px-6 sm:pt-14">
-        <div className="max-w-4xl">
-          <h1 className="text-5xl font-black tracking-[-.04em] sm:text-7xl">
-            Discover. Enter. <span className="text-violet-300">Win.</span>
-          </h1>
-          <p className="mt-5 max-w-2xl text-base leading-7 text-zinc-400 sm:text-lg">
-            Raven Oracle is built for transparent NFT raffles — clear requirements, real entries and recorded winners.
-          </p>
-          <div className="mt-7 flex flex-wrap gap-3">
-            <Link href="/raffles" className="rounded-xl bg-white px-5 py-3 text-sm font-bold text-black">
-              Explore Raffles
-            </Link>
-            <Link href="/projects" className="rounded-xl border border-white/10 bg-white/[.03] px-5 py-3 text-sm font-bold text-white">
-              NFT Projects
-            </Link>
+    <div className="re-page re-product-home min-h-screen">
+      <div className="re-wrap">
+        <header className="re-merged-intro">
+          <h1 className="re-display re-merged-title">NFT raffles and <em>whitelist collaborations</em></h1>
+          <div className="re-intro-bottom">
+            <div>
+              <p className="re-lead">Browse NFT raffles, apply for whitelist spots or manage allocations for your project.</p>
+              <div className="re-actions"><Link href="/raffles" className="re-primary">Browse raffles</Link><Link href="/projects/new" className="re-text-link">Create a project</Link></div>
+            </div>
+            <aside className="re-merged-note" aria-label="Allocation process">
+              <span className="re-note-line" aria-hidden="true"/>
+              <p>Community managers request spots. Project founders approve allocations.</p>
+            </aside>
           </div>
-        </div>
+        </header>
+        {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA && <div className="re-preview"><span>Staging preview · Test data. Live whitelist distribution and provider sign-in are disabled.</span><span>Release {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA.slice(0,7)}</span></div>}
+        <section className="mt-10 " aria-labelledby="raffle-discovery">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div><h2 id="raffle-discovery" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Raffles</h2></div>
+            <Link href="/raffles" className={`text-sm font-semibold ${muted}`}>View all raffles →</Link>
+          </div>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <div className={`flex flex-wrap gap-1 rounded-xl border p-1 ${panel}`} aria-label="Raffle filter">
+              {(["live", "upcoming", "all"] as const).map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className={`rounded-lg px-3 py-2 text-sm font-medium capitalize ${filter === value ? "bg-violet-600 text-white" : muted}`}>{value}</button>)}
+            </div>
+            <label className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2.5 sm:w-auto ${panel}`}>
+              <span className={`text-xs font-semibold ${muted}`}>Search</span>
+              <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Projects or raffles" aria-label="Search projects or raffles" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-500 sm:w-52 focus-visible:ring-2 focus-visible:ring-violet-500" />
+              {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className={muted}>×</button>}
+            </label>
+          </div>
+          {error && <p role="status" className="mt-4 text-sm text-amber-500">The live feed could not be refreshed. Please try again shortly.</p>}
+          {loading ? <div role="status" className={`mt-4 rounded-2xl border p-8 text-center ${panel}`}>Loading raffles…</div> : visibleRaffles.length ? (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {visibleRaffles.map(raffle => {
+                const live = isLive(raffle);
+                return <Link key={raffle.id} href={`/raffles/${raffle.id}`} className={`group rounded-2xl border p-5 transition hover:border-violet-500/60 focus-visible:ring-2 focus-visible:ring-violet-500 ${panel}`}>
+                  <div className="flex items-center gap-3">
+                    <Logo key={raffle.project?.logoUrl ?? raffle.id} src={raffle.project?.logoUrl} name={raffle.project?.name ?? raffle.title}/>
+                    <div className="min-w-0 flex-1"><p className={`truncate text-xs ${muted}`}>{raffle.project?.name ?? "Raffle"}</p><h3 className="mt-1 break-words text-base font-semibold">{raffle.title}</h3></div>
+                    <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${live ? (light ? "bg-emerald-100 text-emerald-800" : "bg-emerald-400/10 text-emerald-300") : (light ? "bg-slate-100 text-slate-700" : "bg-white/10 text-zinc-300")}`}>{live ? "Live" : (raffle.raffleStatus ?? raffle.status) === "SCHEDULED" ? "Upcoming" : (raffle.raffleStatus ?? raffle.status).toLowerCase()}</span>
+                  </div>
+                  <p className={`mt-4 text-sm ${muted}`}>{raffle.prizeName} × {raffle.prizeQuantity}</p>
+                  <div className={`mt-4 flex flex-wrap justify-between gap-2 border-t pt-4 text-xs ${light ? "border-slate-200" : "border-white/10"} ${muted}`}><span>{raffle._count ? `${raffle._count.entries.toLocaleString()} entries` : "Entry count unavailable"}</span><span>{live ? `Ends in ${remaining(raffle.endsAt)}` : raffle.startsAt ? `Starts ${new Date(raffle.startsAt).toLocaleDateString()}` : "Scheduled"}</span><span className={light ? "text-violet-700" : "text-violet-300"}>View →</span></div>
+                </Link>;
+              })}
+            </div>
+          ) : <div className="re-empty mt-4">{raffleEmptyMessage} <Link href="/raffles" className="underline">Browse all raffles</Link></div>}
+        </section>
 
-        <div className="mt-10">
-          <OgShowcase />
-        </div>
-      </section>
+        <section className="re-home-collabs" aria-labelledby="raven-product-hub">
+          <div className="re-home-section-heading"><h2 id="raven-product-hub">Whitelist collaborations</h2><Link href="/collabs" className="re-text-link">How it works</Link></div>
+          <div className="re-feature-spread re-merged-spread">
+            <article className="re-feature-main">
+              <p className="re-overline">For projects</p>
+              <h3>Manage your <em>whitelist allocations</em></h3>
+              <p>Set guaranteed and first-come-first-served budgets, publish offers and approve allocations.</p>
+              <Link href="/collabs/workspace" className="re-feature-link">Open founder workspace <span aria-hidden="true">↗</span></Link>
+            </article>
+            <div className="re-feature-side">
+              <article><h3>For communities</h3><p>Apply to project offers and confirm the agreed number of spots.</p><Link href="/collabs/marketplace" className="re-text-link">Browse marketplace</Link><Link href="/collabs/partner" className="re-text-link">Community inbox</Link></article>
+            </div>
+          </div>
+          <div className="re-index re-merged-index">
+            <Link href="/collabs/intelligence"><span>Community directory</span><span>Find communities and review allocation fit.</span><span aria-hidden="true">↗</span></Link>
+            <Link href="/collabs/campaigns"><span>Whitelist campaigns</span><span>Check registration requirements and campaign details.</span><span aria-hidden="true">↗</span></Link>
+            <Link href="/collabs/my-registrations"><span>My registrations</span><span>Review your entries and available receipts.</span><span aria-hidden="true">↗</span></Link>
+          </div>
+        </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-        <div className="mb-7 flex items-end justify-between gap-4">
-          <div>
-            <div className="text-xs font-black uppercase tracking-[.25em] text-violet-300">NFT PROJECTS</div>
-            <h2 className="mt-2 text-3xl font-black sm:text-4xl">Projects on Raven Oracle</h2>
-          </div>
-          <Link href="/projects" className="text-sm font-bold text-zinc-300">View all →</Link>
-        </div>
-        {data.projects.length ? (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {data.projects.map((project) => <ProjectCard key={project.id} project={project} />)}
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-white/10 px-6 py-14 text-center text-zinc-500">
-            No NFT projects yet.
-          </div>
-        )}
-      </section>
+        <section className="mt-12 " aria-labelledby="project-discovery">
+          <div className="mb-5 flex items-end justify-between gap-3"><div><h2 id="project-discovery" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">NFT projects</h2></div><Link href="/projects" className={`text-sm font-semibold ${muted}`}>View all projects →</Link></div>
+          {visibleProjects.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visibleProjects.map(project => <ProjectCard key={project.id} project={project}/>)}</div> : <div className="re-empty">{loading ? "Loading projects…" : error ? "Project feed unavailable." : query.trim() ? "No projects match your search." : "No published projects yet."}</div>}
+        </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-        <div className="mb-7 flex items-end justify-between gap-4">
-          <div>
-            <div className="text-xs font-black uppercase tracking-[.25em] text-violet-300">LIVE RAFFLES</div>
-            <h2 className="mt-2 text-3xl font-black sm:text-4xl">Raffles you can enter</h2>
-          </div>
-          <Link href="/raffles" className="text-sm font-bold text-zinc-300">View all →</Link>
-        </div>
-        {activeRaffles.length ? (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {activeRaffles.map((raffle) => (
-              <Link
-                key={raffle.id}
-                href={`/raffles/${raffle.id}`}
-                className="rounded-2xl border border-white/[.08] bg-white/[.025] p-5"
-              >
-                <div className="text-xs text-violet-300">LIVE</div>
-                <h3 className="mt-2 text-lg font-black">{raffle.title}</h3>
-                <p className="mt-1 text-sm text-zinc-400">{raffle.prizeName} × {raffle.prizeQuantity}</p>
-                <div className="mt-5 text-xs text-zinc-500">Ends in {remaining(raffle.endsAt)}</div>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-white/10 px-6 py-14 text-center text-zinc-500">
-            No active raffles yet.
-          </div>
-        )}
-      </section>
-
-      {error ? (
-        <div className="mx-auto max-w-7xl px-4 pb-10 text-xs text-amber-300 sm:px-6">Live data: {error}</div>
-      ) : null}
-    </main>
+        <div className="re-utility-links"><Link href="/admin/login">Administrator login</Link><Link href="/admin/collab-readiness">Readiness dashboard</Link></div>
+      </div>
+    </div>
   );
 }
