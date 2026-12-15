@@ -24,7 +24,7 @@ export default function SiteFooter() {
               <Link href="/collabs/marketplace" className={linkClass}>Marketplace</Link>
               <Link href="/projects" className={linkClass}>NFT Projects</Link>
               <Link href="/raffles" className={linkClass}>Raffles</Link>
-              <Link href="/alpha" className={linkClass}>King of Alpha</Link>
+              <Link href="/alpha" className={linkClass}>Community submissions</Link>
               <Link href="/how-it-works" className={linkClass}>How it works</Link>
             </div>
           </div>

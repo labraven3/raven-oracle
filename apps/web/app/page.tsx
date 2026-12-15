@@ -31,78 +31,6 @@ type Project = {
   } | null;
 };
 
-type Collection = {
-  name: string;
-  chain: string;
-  sources: string[];
-  tone: string;
-  subtitle: string;
-};
-
-type Ecosystem = {
-  name: string;
-  logo: string;
-  fallbackLogo?: string;
-  color: string;
-  fallback: string;
-};
-
-// Use stable, real artwork URLs instead of the older SeaDN/IPFS links that were
-// intermittently returning broken images in production.
-const COLLECTIONS: Collection[] = [
-  {
-    name: "CryptoPunks",
-    chain: "Ethereum",
-    sources: [
-      "https://cryptopunks.app/api/punks/2008/image",
-      "https://coin-images.coingecko.com/nft_contracts/images/270/small_2x/cryptopunks.png?1707287245",
-    ],
-    tone: "from-cyan-300 via-sky-500 to-indigo-700",
-    subtitle: "10,000 pixel legends",
-  },
-  {
-    name: "Bored Ape Yacht Club",
-    chain: "Ethereum",
-    sources: [
-      "https://coinspot-nfts.s3-ap-southeast-2.amazonaws.com/0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d/400px/1722.png",
-      "https://coin-images.coingecko.com/nft_contracts/images/20/small_2x/bored-ape-yacht-club.png?1707287177",
-    ],
-    tone: "from-amber-300 via-orange-500 to-red-700",
-    subtitle: "10,000 iconic apes",
-  },
-  {
-    name: "Pudgy Penguins",
-    chain: "Ethereum",
-    sources: [
-      "https://www.coinrank.io/wp-content/uploads/2024/12/Pudgy-Penguins-NFT-1.webp",
-      "https://coin-images.coingecko.com/nft_contracts/images/38/small_2x/pudgy.jpg?1730778323",
-    ],
-    tone: "from-sky-200 via-cyan-400 to-blue-700",
-    subtitle: "8,888 penguins",
-  },
-  {
-    name: "Azuki",
-    chain: "Ethereum",
-    sources: [
-      "https://azk.imgix.net/big_azukis/a-3309.png?w=1200&h=1200&fit=crop",
-      "https://azk.imgix.net/big_azukis/a-253.png?w=1200&h=1200&fit=crop",
-    ],
-    tone: "from-rose-300 via-fuchsia-500 to-violet-700",
-    subtitle: "10,000 anime-inspired NFTs",
-  },
-];
-
-const ECOSYSTEMS: Ecosystem[] = [
-  { name: "Bitcoin", logo: "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/bitcoin.svg", fallbackLogo: "https://cdn.simpleicons.org/bitcoin/F7931A", color: "#F7931A", fallback: "BTC" },
-  { name: "Sui", logo: "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/sui.svg", fallbackLogo: "https://cdn.simpleicons.org/sui/6FBCF0", color: "#6FBCF0", fallback: "SUI" },
-  { name: "Solana", logo: "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/solana.svg", fallbackLogo: "https://cdn.simpleicons.org/solana/14F195", color: "#14F195", fallback: "SOL" },
-  { name: "Ethereum", logo: "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/ethereum.svg", fallbackLogo: "https://cdn.simpleicons.org/ethereum/627EEA", color: "#627EEA", fallback: "ETH" },
-  { name: "Robinhood Chain", logo: "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/robinhood.svg", fallbackLogo: "https://cdn.simpleicons.org/robinhood/CCFF00", color: "#CCFF00", fallback: "RH" },
-  { name: "Ink", logo: "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/ink.svg", fallbackLogo: "https://cdn.simpleicons.org/ink/7B61FF", color: "#7B61FF", fallback: "INK" },
-  { name: "Arc", logo: "https://cms-images.arc.xyz/arc-logomark-white.svg", fallbackLogo: "https://cdn.simpleicons.org/arc/FFFFFF", color: "#FFFFFF", fallback: "ARC" },
-  { name: "Monad", logo: "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/monad.svg", fallbackLogo: "https://cdn.simpleicons.org/monad/6E54FF", color: "#6E54FF", fallback: "MON" },
-];
-
 async function readHome() {
   const response = await fetch(`${API_BASE_URL}/home`, { cache: "no-store" });
   const data = await response.json().catch(() => ({}));
@@ -139,48 +67,6 @@ function Logo({ src, name }: { src?: string | null; name: string }) {
   );
 }
 
-function CollectionVisual({collection}:{collection:Collection}){
- const [sourceIndex,setSourceIndex]=useState(0);
- useEffect(()=>setSourceIndex(0),[collection.name]);
- const rawSource=collection.sources[sourceIndex];
- return <div className="ui-collection-art">{rawSource?<img key={rawSource} src={rawSource} alt={collection.name} referrerPolicy="no-referrer" onError={()=>setSourceIndex(i=>i+1)} className="h-full w-full object-cover"/>:<div className="ui-collection-fallback">{collection.name}<small>Artwork unavailable</small></div>}</div>;
-}
-
-function EcosystemLogo({ ecosystem }: { ecosystem: Ecosystem }) {
-  // The jsDelivr Simple Icons files are monochrome by default, which made the
-  // ecosystem logos appear black. Start with the colored Simple Icons endpoint,
-  // then fall back to the original logo URL, then to the text mark.
-  const sources = [ecosystem.fallbackLogo, ecosystem.logo].filter(Boolean) as string[];
-  const [sourceIndex, setSourceIndex] = useState(0);
-
-  useEffect(() => setSourceIndex(0), [ecosystem.name, ecosystem.logo, ecosystem.fallbackLogo]);
-
-  if (sourceIndex >= sources.length) {
-    return (
-      <span className="text-[8px] font-black" style={{ color: ecosystem.color }}>
-        {ecosystem.fallback}
-      </span>
-    );
-  }
-
-  return (
-    <img
-      src={sources[sourceIndex]}
-      alt={ecosystem.name}
-      referrerPolicy="no-referrer"
-      onError={() => setSourceIndex((value) => value + 1)}
-      className="h-full w-full object-contain"
-    />
-  );
-}
-
-function OgShowcase(){
- const [index,setIndex]=useState(0);
- const [ecoIndex,setEcoIndex]=useState(0);
- const collection=COLLECTIONS[index],ecosystem=ECOSYSTEMS[ecoIndex];
- return <div className="ui-culture"><div className="ui-culture-image"><CollectionVisual key={collection.name} collection={collection}/></div><div className="ui-culture-copy"><p className="re-overline">Collection spotlight</p><h3>{collection.name}</h3><p>{collection.chain} · {collection.subtitle}</p><div className="ui-culture-controls" aria-label="Choose collection">{COLLECTIONS.map((item,i)=><button key={item.name} type="button" aria-pressed={index===i} aria-label={`Show ${item.name}`} onClick={()=>setIndex(i)}>{item.name}</button>)}</div><div className="ui-culture-ecosystem"><EcosystemLogo ecosystem={ecosystem}/><span>{ecosystem.name}</span><button type="button" onClick={()=>setEcoIndex(i=>(i+1)%ECOSYSTEMS.length)}>Next ecosystem →</button></div></div></div>;
-}
-
 function ProjectCard({ project }: { project: Project }) {
   const metadata = project.metadata ?? {};
   const mintDate = metadata.mintDate
@@ -203,7 +89,7 @@ function ProjectCard({ project }: { project: Project }) {
         ) : (
           <div className="absolute inset-0 ui-art-surface" />
         )}
-        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/85 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-16 pointer-events-none" />
         <div className="absolute bottom-3 left-4">
           <Logo src={project.logoUrl} name={project.name} />
         </div>
@@ -279,36 +165,17 @@ export default function HomePage() {
   const muted = light ? "text-slate-600" : "text-zinc-400";
 
   return (
-    <div className="re-page min-h-screen">
+    <div className="re-page re-product-home min-h-screen">
       <div className="re-wrap">
-        <header className="re-home-intro">
-          <div className="re-masthead"><span>Raven Oracle 2.0</span><Link href="/collabs">About the collaboration tools ↗</Link></div>
-          <h1 className="re-display">A whitelist should<br className="re-desktop-break"/> not be a <em>favour.</em></h1>
-          <div className="re-intro-bottom">
-            <div><p className="re-lead">Give NFT founders control of their whitelist budgets, let communities apply directly, and leave a record of who received each spot.</p><div className="re-actions"><Link href="/collabs/workspace" className="re-primary">Open founder workspace <span aria-hidden="true">↗</span></Link><Link href="/collabs/marketplace" className="re-text-link">Browse the marketplace</Link></div></div>
-            <aside className="re-margin-note"><span className="re-note-line"/><p>Built around a simple rule.</p><p className="re-note-quote">Managers can request spots.<br/>They should not control who gets them.</p></aside>
-          </div>
+        <header className="re-product-intro">
+          <h1>NFT raffles and whitelist collaborations</h1>
+          <p>Browse NFT raffles, apply for whitelist spots or manage allocations for your project.</p>
+          <div className="re-actions"><Link href="/raffles" className="re-primary">Browse raffles</Link><Link href="/projects/new" className="re-text-link">Create a project</Link></div>
         </header>
-        {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA && <div className="re-preview"><span>Private preview · Test data. Protected distribution and provider sign-in are not enabled.</span><span>Release {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA.slice(0,7)}</span></div>}
-        <section aria-labelledby="raven-product-hub" className="re-editorial-section">
-          <div className="re-section-heading"><span className="re-section-no">01</span><h2 id="raven-product-hub">The collaboration tools.</h2><Link href="/collabs" className="re-text-link">How it works ↗</Link></div>
-          <div className="re-feature-spread">
-            <article className="re-feature-main"><p className="re-overline">For founders</p><h3>Keep your allocation.<br/><em>Keep the decision.</em></h3><p>Set separate guaranteed and first-come-first-served budgets. Review the exact terms of a partnership before reserving a single spot.</p><Link href="/collabs/workspace" className="re-feature-link">Manage your allocation <span aria-hidden="true">↗</span></Link><Link href="/projects/new" className="re-feature-link">Create a project <span aria-hidden="true">↗</span></Link></article>
-            <div className="re-feature-side"><article><p className="re-overline">For communities</p><h3>Find a partner.</h3><p>Apply to founder-published offers and accept the terms in your community inbox.</p><Link href="/collabs/marketplace" className="re-text-link">Explore marketplace ↗</Link><Link href="/collabs/partner" className="re-text-link">Community inbox ↗</Link></article><article><h3>After the agreement.</h3><p>Review eligibility, campaign receipts and the planned allowlist workflow.</p><Link href="/collabs/campaigns" className="re-text-link">View campaigns ↗</Link></article></div>
-          </div>
-          <div className="re-index">
-            <Link href="/collabs/intelligence"><span>Community directory</span><span>Compare verified communities and budget fit.</span><span aria-hidden="true">↗</span></Link>
-            <Link href="/collabs/my-registrations"><span>My registrations</span><span>Review your own participation and receipts.</span><span aria-hidden="true">↗</span></Link>
-            <Link href="/raffles"><span>Raven Discover</span><span>Browse NFT raffles and recorded results.</span><span aria-hidden="true">↗</span></Link>
-          </div>
-        </section>
-        <section aria-label="Discovery overview" className="re-discovery-counts">
-          <div><span className="re-overline">02 / Discover</span><h2>What's on Raven.</h2></div>
-          <dl>{[{label:"Projects",value:data.projects.length},{label:"Live raffles",value:data.raffles.filter(isLive).length},{label:"Upcoming raffles",value:data.raffles.filter(r=>(r.raffleStatus??r.status)==="SCHEDULED").length}].map(item=><div key={item.label}><dt>{item.label}</dt><dd>{loading||error?"—":item.value}</dd></div>)}</dl>
-        </section>
+        {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA && <div className="re-preview"><span>Staging preview · Test data. Live whitelist distribution and provider sign-in are disabled.</span><span>Release {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA.slice(0,7)}</span></div>}
         <section className="mt-10 " aria-labelledby="raffle-discovery">
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <div><p className={`text-xs font-semibold uppercase tracking-widest ${light ? "text-violet-700" : "text-violet-300"}`}>Raffle directory</p><h2 id="raffle-discovery" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Raffles</h2></div>
+            <div><h2 id="raffle-discovery" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Raffles</h2></div>
             <Link href="/raffles" className={`text-sm font-semibold ${muted}`}>View all raffles →</Link>
           </div>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
@@ -330,22 +197,30 @@ export default function HomePage() {
                   <div className="flex items-center gap-3">
                     <Logo key={raffle.project?.logoUrl ?? raffle.id} src={raffle.project?.logoUrl} name={raffle.project?.name ?? raffle.title}/>
                     <div className="min-w-0 flex-1"><p className={`truncate text-xs ${muted}`}>{raffle.project?.name ?? "Raffle"}</p><h3 className="mt-1 break-words text-base font-semibold">{raffle.title}</h3></div>
-                    <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${live ? (light ? "bg-emerald-100 text-emerald-800" : "bg-emerald-400/10 text-emerald-300") : (light ? "bg-slate-100 text-slate-700" : "bg-white/10 text-zinc-300")}`}>{live ? "Live" : "Upcoming"}</span>
+                    <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${live ? (light ? "bg-emerald-100 text-emerald-800" : "bg-emerald-400/10 text-emerald-300") : (light ? "bg-slate-100 text-slate-700" : "bg-white/10 text-zinc-300")}`}>{live ? "Live" : (raffle.raffleStatus ?? raffle.status) === "SCHEDULED" ? "Upcoming" : (raffle.raffleStatus ?? raffle.status).toLowerCase()}</span>
                   </div>
                   <p className={`mt-4 text-sm ${muted}`}>{raffle.prizeName} × {raffle.prizeQuantity}</p>
-                  <div className={`mt-4 flex flex-wrap justify-between gap-2 border-t pt-4 text-xs ${light ? "border-slate-200" : "border-white/10"} ${muted}`}><span>{(raffle._count?.entries ?? 0).toLocaleString()} entries</span><span>{live ? `Ends in ${remaining(raffle.endsAt)}` : raffle.startsAt ? `Starts ${new Date(raffle.startsAt).toLocaleDateString()}` : "Scheduled"}</span><span className={light ? "text-violet-700" : "text-violet-300"}>View →</span></div>
+                  <div className={`mt-4 flex flex-wrap justify-between gap-2 border-t pt-4 text-xs ${light ? "border-slate-200" : "border-white/10"} ${muted}`}><span>{raffle._count ? `${raffle._count.entries.toLocaleString()} entries` : "Entry count unavailable"}</span><span>{live ? `Ends in ${remaining(raffle.endsAt)}` : raffle.startsAt ? `Starts ${new Date(raffle.startsAt).toLocaleDateString()}` : "Scheduled"}</span><span className={light ? "text-violet-700" : "text-violet-300"}>View →</span></div>
                 </Link>;
               })}
             </div>
-          ) : <div className="re-empty mt-4">{error ? "Raffle feed unavailable." : "No raffles match your current filters."} <Link href="/raffles" className="underline">Browse all raffles</Link></div>}
+          ) : <div className="re-empty mt-4">{error ? "Raffle feed unavailable." : "(query.trim() ? "No raffles match your search." : filter === "live" ? "No active raffles." : filter === "upcoming" ? "No upcoming raffles." : "No raffles listed yet.")} <Link href="/raffles" className="underline">Browse all raffles</Link></div>}
+        </section>
+
+        <section className="re-home-collabs" aria-labelledby="raven-product-hub">
+          <div className="re-home-section-heading"><h2 id="raven-product-hub">Whitelist collaborations</h2><Link href="/collabs" className="re-text-link">How it works</Link></div>
+          <div className="re-home-collab-grid">
+            <article><h3>For projects</h3><p>Set guaranteed and first-come-first-served budgets, publish offers and approve allocations.</p><Link href="/collabs/workspace" className="re-text-link">Open founder workspace</Link><Link href="/collabs/intelligence" className="re-text-link">Community directory</Link></article>
+            <article><h3>For communities</h3><p>Apply to project offers and confirm the agreed number of spots.</p><Link href="/collabs/marketplace" className="re-text-link">Browse marketplace</Link><Link href="/collabs/partner" className="re-text-link">Community inbox</Link></article>
+          </div>
+          <div className="re-home-collab-links"><Link href="/collabs/campaigns">Whitelist campaigns</Link><Link href="/collabs/my-registrations">My registrations</Link></div>
         </section>
 
         <section className="mt-12 " aria-labelledby="project-discovery">
-          <div className="mb-5 flex items-end justify-between gap-3"><div><p className={`text-xs font-semibold uppercase tracking-widest ${light ? "text-violet-700" : "text-violet-300"}`}>Project directory</p><h2 id="project-discovery" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">NFT projects</h2></div><Link href="/projects" className={`text-sm font-semibold ${muted}`}>View all projects →</Link></div>
-          {visibleProjects.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visibleProjects.map(project => <ProjectCard key={project.id} project={project}/>)}</div> : <div className="re-empty">{loading ? "Loading projects…" : error ? "Project feed unavailable." : "No projects match your search."}</div>}
+          <div className="mb-5 flex items-end justify-between gap-3"><div><h2 id="project-discovery" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">NFT projects</h2></div><Link href="/projects" className={`text-sm font-semibold ${muted}`}>View all projects →</Link></div>
+          {visibleProjects.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visibleProjects.map(project => <ProjectCard key={project.id} project={project}/>)}</div> : <div className="re-empty">{loading ? "Loading projects…" : error ? "Project feed unavailable." : query.trim() ? "No projects match your search." : "No published projects yet."}</div>}
         </section>
 
-        <section className="mt-12 ui-culture-section" aria-label="NFT collection showcase"><h2 className="mb-5 text-2xl font-semibold tracking-tight">Explore NFT culture</h2><OgShowcase /></section>
         <div className="re-utility-links"><Link href="/admin/login">Administrator login</Link><Link href="/admin/collab-readiness">Readiness dashboard</Link></div>
       </div>
     </div>

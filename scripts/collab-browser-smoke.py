@@ -66,14 +66,16 @@ with sync_playwright() as p:
         return ctx.request.fetch(BASE + "/api" + path, method=method, headers=headers, data=data)
 
     desktop_guest, desktop_page = context(None)
-    visit(desktop_page, "/", "A whitelist should not be a favour.")
-    expect(desktop_page.get_by_role("heading", name="The collaboration tools.")).to_be_visible()
+    visit(desktop_page, "/", "NFT raffles and whitelist collaborations")
+    expect(desktop_page.get_by_role("heading", name="Whitelist collaborations")).to_be_visible()
     expect(desktop_page.get_by_role("link", name="Open founder workspace", exact=False)).to_be_visible()
     desktop_page.screenshot(path=str(output / "desktop-raven-2-home.png"), full_page=True)
-    assert desktop_page.locator(".ro-oracle-art, .ro-ticker, .ro-motion-toolbar").count() == 0
+    assert desktop_page.locator(".ro-oracle-art, .ro-ticker, .ro-motion-toolbar, .ui-culture-section, .re-margin-note").count() == 0
+    expect(desktop_page.get_by_role("link", name="Browse raffles", exact=True)).to_be_visible()
+    assert desktop_page.locator("#raffle-discovery").evaluate("(el) => !!(el.compareDocumentPosition(document.querySelector('#raven-product-hub')) & Node.DOCUMENT_POSITION_FOLLOWING)")
     assert desktop_page.get_by_text("Phantom Nest", exact=False).count() == 0
     desktop_page.emulate_media(reduced_motion="reduce")
-    expect(desktop_page.get_by_role("heading", name="A whitelist should not be a favour.", exact=True)).to_be_visible()
+    expect(desktop_page.get_by_role("heading", name="NFT raffles and whitelist collaborations", exact=True)).to_be_visible()
     desktop_page.get_by_role("button", name="Toggle color theme").click()
     expect(desktop_page.locator("html")).to_have_attribute("data-theme", "light")
     desktop_page.screenshot(path=str(output / "desktop-raven-editorial-light.png"), full_page=True)
@@ -130,7 +132,7 @@ with sync_playwright() as p:
         for path, controls in (
             ("/admin/login", [("button", re.compile(r"Sign in|Login to Admin Panel", re.I))]),
             ("/raven-nonexistent-test-route", [("link", re.compile(r"Return to Discover|Browse raffles", re.I))]),
-            ("/raffles", [("link", "Protected campaigns"), ("button", "All")]),
+            ("/raffles", [("link", "Whitelist campaigns"), ("button", "All")]),
         ):
             contrast_page.goto(BASE + path, wait_until="domcontentloaded")
             expect(contrast_page.locator("html")).to_have_attribute("data-theme", theme)
@@ -139,11 +141,11 @@ with sync_playwright() as p:
         contrast_ctx.close()
     desktop_guest.close()
     guest, page = context(None, 390, 844)
-    visit(page, "/", "A whitelist should not be a favour.")
-    expect(page.get_by_role("heading", name="The collaboration tools.")).to_be_visible()
+    visit(page, "/", "NFT raffles and whitelist collaborations")
+    expect(page.get_by_role("heading", name="Whitelist collaborations")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
     page.screenshot(path=str(output / "mobile-raven-2-home.png"), full_page=True)
-    visit(page, "/collabs", "Make the agreement. Not a backroom deal.")
+    visit(page, "/collabs", "Whitelist collaborations")
     expect(page.get_by_role("navigation", name="Collaboration navigation")).to_be_visible()
     assert api(guest, "/health").json()["database"] == "connected"
     assert api(guest, "/collabs/workspaces").status == 401
@@ -161,7 +163,7 @@ with sync_playwright() as p:
     expect(page.get_by_role("button", name="Close offer")).to_be_visible(timeout=20000)
     page.screenshot(path=str(output / "desktop-founder.png"), full_page=True)
 
-    visit(page, "/collabs/intelligence", "Find your next partnership.")
+    visit(page, "/collabs/intelligence", "Community directory")
     expect(page.get_by_role("heading", name="Raven Test Community")).to_be_visible(timeout=20000)
     page.get_by_role("button", name="Prepare draft").click()
     expect(page.get_by_role("heading", name="Review template draft")).to_be_visible(timeout=20000)
@@ -169,7 +171,7 @@ with sync_playwright() as p:
     page.screenshot(path=str(output / "desktop-intelligence.png"), full_page=True)
 
     partner, partner_page = context("partner", 390, 844)
-    visit(partner_page, "/collabs/marketplace", "Find your next collaboration.")
+    visit(partner_page, "/collabs/marketplace", "Collaboration marketplace")
     expect(partner_page.get_by_role("button", name="Apply for collaboration")).to_be_enabled(timeout=20000)
     partner_page.get_by_role("button", name="Apply for collaboration").click()
     expect(partner_page.get_by_text("Application recorded.", exact=False)).to_be_visible(timeout=20000)
@@ -193,7 +195,7 @@ with sync_playwright() as p:
 
     visit(page, "/collabs/workspace", "Collaboration workspace")
     page.get_by_role("button", name="Reserve budget").click(timeout=20000)
-    expect(page.get_by_role("link", name="Protected campaign", exact=True)).to_be_visible(timeout=20000)
+    expect(page.get_by_role("link", name="Whitelist campaign", exact=True)).to_be_visible(timeout=20000)
     current = api(founder, "/collabs/workspaces/" + project, "founder").json()["data"]
     pools = {row["tier"]: row for row in current["pools"]}
     assert pools["GTD"]["reserved"] == 20 and pools["FCFS"]["reserved"] == 30
@@ -204,7 +206,7 @@ with sync_playwright() as p:
     participant, participant_page = context("participant", 390, 844)
     visit(participant_page, "/collabs/my-registrations", "My registrations")
     expect(participant_page.get_by_text("No matching registrations.")).to_be_visible(timeout=20000)
-    visit(participant_page, "/collabs/campaigns/" + campaign, "Protected campaign")
+    visit(participant_page, "/collabs/campaigns/" + campaign, "Whitelist campaign")
     expect(participant_page.get_by_role("button", name="Verify Discord and register")).to_be_visible(timeout=20000)
     visit(participant_page, "/collabs/proofs/" + campaign, "Public draw receipt")
     expect(participant_page.get_by_text("Registration open", exact=True)).to_be_visible(timeout=20000)

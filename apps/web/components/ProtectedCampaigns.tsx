@@ -16,7 +16,7 @@ async function api<T>(suffix: string, options: RequestInit = {}): Promise<T> {
   if (options.body) headers.set("Content-Type", "application/json");
   const response = await fetch(API_BASE_URL + "/collabs/campaigns" + suffix, { ...options, headers, credentials: "include", cache: "no-store" });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.success) throw new Error(response.status === 401 ? "Sign in to view protected campaigns." : data.code === "COLLAB_NOT_AVAILABLE" ? "Protected campaign registration is not enabled in this environment." : data.code ?? data.message ?? "Request failed");
+  if (!response.ok || !data.success) throw new Error(response.status === 401 ? "Sign in to view whitelist campaigns." : data.code === "COLLAB_NOT_AVAILABLE" ? "Whitelist campaign registration is not enabled in this environment." : data.code ?? data.message ?? "Request failed");
   return data.data as T;
 }
 export default function ProtectedCampaigns({ id }: { id?: string }) {
@@ -97,9 +97,9 @@ export default function ProtectedCampaigns({ id }: { id?: string }) {
     }catch(e){setError(e instanceof Error?e.message:"Wallet verification failed");}finally{setBusy(false);}
   }
   return <div className={`min-h-screen ${light?"bg-[#f6f7fb] text-slate-900":"bg-[#09090d] text-zinc-100"}`}><div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-    <Link href={id?"/collabs/campaigns":"/collabs"} className={`text-sm ${muted}`}>← {id?"All protected campaigns":"Raven Collabs"}</Link>
-    <p className="mt-6 text-xs font-semibold uppercase tracking-widest ui-editorial-eyebrow">Raven Guard · Registration preview</p>
-    <h1 className="mt-3 text-4xl font-semibold tracking-tight">{id?"Protected campaign":"Protected campaigns"}</h1>
+    <Link href={id?"/collabs/campaigns":"/collabs"} className={`text-sm ${muted}`}>← {id?"All whitelist campaigns":"Raven Collabs"}</Link>
+    <p className="mt-6 text-xs font-semibold uppercase tracking-widest ui-editorial-eyebrow">Campaigns · Preview</p>
+    <h1 className="mt-3 text-4xl font-semibold tracking-tight">{id?"Whitelist campaign":"Whitelist campaigns"}</h1>
     <p className={`mt-4 max-w-3xl text-sm leading-6 ${muted}`}>Founder-reserved and independently accepted community allocations. Register your interest using a linked Discord account. Experimental EVM or Solana message-signature verification is available after registration, depending on the accepted mint target. Draw and internal settlement are separately gated; no on-chain mint grants are issued.</p>
     {error&&<p role="alert" className="mt-5 ui-preview-notice border p-4 text-sm">{error} <Link href="/login" className="underline">Sign in</Link></p>}
     {message&&<p role="status" className="mt-5 rounded-xl border border-emerald-500/30 p-4 text-sm">{message}</p>}
