@@ -67,7 +67,7 @@ with sync_playwright() as p:
 
     desktop_guest, desktop_page = context(None)
     visit(desktop_page, "/", "NFT raffles and whitelist collaborations")
-    expect(desktop_page.get_by_role("heading", name="Whitelist collaborations")).to_be_visible()
+    expect(desktop_page.get_by_role("heading", name="Whitelist collaborations", exact=True)).to_be_visible()
     expect(desktop_page.get_by_role("link", name="Open founder workspace", exact=False)).to_be_visible()
     desktop_page.screenshot(path=str(output / "desktop-raven-2-home.png"), full_page=True)
     assert desktop_page.locator(".ro-oracle-art, .ro-ticker, .ro-motion-toolbar, .ui-culture-section, .re-margin-note").count() == 0
@@ -142,7 +142,7 @@ with sync_playwright() as p:
     desktop_guest.close()
     guest, page = context(None, 390, 844)
     visit(page, "/", "NFT raffles and whitelist collaborations")
-    expect(page.get_by_role("heading", name="Whitelist collaborations")).to_be_visible()
+    expect(page.get_by_role("heading", name="Whitelist collaborations", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
     page.screenshot(path=str(output / "mobile-raven-2-home.png"), full_page=True)
     visit(page, "/collabs", "Whitelist collaborations")

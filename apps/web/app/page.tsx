@@ -160,6 +160,15 @@ export default function HomePage() {
     const matches = [raffle.title, raffle.prizeName, raffle.project?.name ?? ""].join(" ").toLowerCase().includes(normalizedQuery);
     return matches && (filter === "all" || (filter === "live" ? live : status === "SCHEDULED"));
   }), [data.raffles, filter, normalizedQuery]);
+  const raffleEmptyMessage = error
+    ? "Raffle feed unavailable."
+    : normalizedQuery
+      ? "No raffles match your search."
+      : filter === "live"
+        ? "No active raffles."
+        : filter === "upcoming"
+          ? "No upcoming raffles."
+          : "No raffles listed yet.";
   const visibleProjects = data.projects.filter((project) => project.name.toLowerCase().includes(normalizedQuery));
   const panel = light ? "border-slate-200 bg-white text-slate-900" : "border-white/10 bg-[#111118] text-zinc-100";
   const muted = light ? "text-slate-600" : "text-zinc-400";
@@ -204,7 +213,7 @@ export default function HomePage() {
                 </Link>;
               })}
             </div>
-          ) : <div className="re-empty mt-4">{error ? "Raffle feed unavailable." : "(query.trim() ? "No raffles match your search." : filter === "live" ? "No active raffles." : filter === "upcoming" ? "No upcoming raffles." : "No raffles listed yet.")} <Link href="/raffles" className="underline">Browse all raffles</Link></div>}
+          ) : <div className="re-empty mt-4">{raffleEmptyMessage} <Link href="/raffles" className="underline">Browse all raffles</Link></div>}
         </section>
 
         <section className="re-home-collabs" aria-labelledby="raven-product-hub">
