@@ -176,10 +176,18 @@ export default function HomePage() {
   return (
     <div className="re-page re-product-home min-h-screen">
       <div className="re-wrap">
-        <header className="re-product-intro">
-          <h1>NFT raffles and whitelist collaborations</h1>
-          <p>Browse NFT raffles, apply for whitelist spots or manage allocations for your project.</p>
-          <div className="re-actions"><Link href="/raffles" className="re-primary">Browse raffles</Link><Link href="/projects/new" className="re-text-link">Create a project</Link></div>
+        <header className="re-merged-intro">
+          <h1 className="re-display re-merged-title">NFT raffles and <em>whitelist collaborations</em></h1>
+          <div className="re-intro-bottom">
+            <div>
+              <p className="re-lead">Browse NFT raffles, apply for whitelist spots or manage allocations for your project.</p>
+              <div className="re-actions"><Link href="/raffles" className="re-primary">Browse raffles</Link><Link href="/projects/new" className="re-text-link">Create a project</Link></div>
+            </div>
+            <aside className="re-merged-note" aria-label="Allocation process">
+              <span className="re-note-line" aria-hidden="true"/>
+              <p>Community managers request spots. Project founders approve allocations.</p>
+            </aside>
+          </div>
         </header>
         {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA && <div className="re-preview"><span>Staging preview · Test data. Live whitelist distribution and provider sign-in are disabled.</span><span>Release {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA.slice(0,7)}</span></div>}
         <section className="mt-10 " aria-labelledby="raffle-discovery">
@@ -218,11 +226,22 @@ export default function HomePage() {
 
         <section className="re-home-collabs" aria-labelledby="raven-product-hub">
           <div className="re-home-section-heading"><h2 id="raven-product-hub">Whitelist collaborations</h2><Link href="/collabs" className="re-text-link">How it works</Link></div>
-          <div className="re-home-collab-grid">
-            <article><h3>For projects</h3><p>Set guaranteed and first-come-first-served budgets, publish offers and approve allocations.</p><Link href="/collabs/workspace" className="re-text-link">Open founder workspace</Link><Link href="/collabs/intelligence" className="re-text-link">Community directory</Link></article>
-            <article><h3>For communities</h3><p>Apply to project offers and confirm the agreed number of spots.</p><Link href="/collabs/marketplace" className="re-text-link">Browse marketplace</Link><Link href="/collabs/partner" className="re-text-link">Community inbox</Link></article>
+          <div className="re-feature-spread re-merged-spread">
+            <article className="re-feature-main">
+              <p className="re-overline">For projects</p>
+              <h3>Manage your <em>whitelist allocations</em></h3>
+              <p>Set guaranteed and first-come-first-served budgets, publish offers and approve allocations.</p>
+              <Link href="/collabs/workspace" className="re-feature-link">Open founder workspace <span aria-hidden="true">↗</span></Link>
+            </article>
+            <div className="re-feature-side">
+              <article><h3>For communities</h3><p>Apply to project offers and confirm the agreed number of spots.</p><Link href="/collabs/marketplace" className="re-text-link">Browse marketplace</Link><Link href="/collabs/partner" className="re-text-link">Community inbox</Link></article>
+            </div>
           </div>
-          <div className="re-home-collab-links"><Link href="/collabs/campaigns">Whitelist campaigns</Link><Link href="/collabs/my-registrations">My registrations</Link></div>
+          <div className="re-index re-merged-index">
+            <Link href="/collabs/intelligence"><span>Community directory</span><span>Find communities and review allocation fit.</span><span aria-hidden="true">↗</span></Link>
+            <Link href="/collabs/campaigns"><span>Whitelist campaigns</span><span>Check registration requirements and campaign details.</span><span aria-hidden="true">↗</span></Link>
+            <Link href="/collabs/my-registrations"><span>My registrations</span><span>Review your entries and available receipts.</span><span aria-hidden="true">↗</span></Link>
+          </div>
         </section>
 
         <section className="mt-12 " aria-labelledby="project-discovery">

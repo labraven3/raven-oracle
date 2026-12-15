@@ -72,6 +72,12 @@ with sync_playwright() as p:
     desktop_page.screenshot(path=str(output / "desktop-raven-2-home.png"), full_page=True)
     assert desktop_page.locator(".ro-oracle-art, .ro-ticker, .ro-motion-toolbar, .ui-culture-section, .re-margin-note").count() == 0
     expect(desktop_page.get_by_role("link", name="Browse raffles", exact=True)).to_be_visible()
+    expect(desktop_page.locator("h1.re-merged-title em")).to_have_text("whitelist collaborations")
+    expect(desktop_page.locator(".re-merged-note")).to_be_visible()
+    expect(desktop_page.locator(".re-merged-spread .re-feature-main")).to_be_visible()
+    expect(desktop_page.locator(".re-merged-index a")).to_have_count(3)
+    expect(desktop_page.get_by_role("link", name="Create a project", exact=True).first).to_be_visible()
+    assert desktop_page.locator("#raven-product-hub").evaluate("(el) => !!(el.compareDocumentPosition(document.querySelector('#project-discovery')) & Node.DOCUMENT_POSITION_FOLLOWING)")
     assert desktop_page.locator("#raffle-discovery").evaluate("(el) => !!(el.compareDocumentPosition(document.querySelector('#raven-product-hub')) & Node.DOCUMENT_POSITION_FOLLOWING)")
     assert desktop_page.get_by_text("Phantom Nest", exact=False).count() == 0
     desktop_page.emulate_media(reduced_motion="reduce")
