@@ -35,6 +35,9 @@ with sync_playwright() as p:
         response = page.goto(BASE + path, wait_until="domcontentloaded")
         assert response and response.ok, path
         expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible(timeout=20000)
+        if not path.startswith("/admin"):
+            expect(page.get_by_role("navigation", name="Primary navigation", exact=True)).to_have_count(1)
+            expect(page.locator("footer.ro-footer")).to_have_count(1)
 
     def api(ctx, path, role=None, method="GET", data=None):
         headers = {"Authorization": "Bearer " + fixture[role]} if role else {}
@@ -56,7 +59,10 @@ with sync_playwright() as p:
     for route in ("/collabs", "/collabs/marketplace", "/collabs/intelligence", "/collabs/workspace", "/collabs/partner", "/collabs/campaigns", "/collabs/my-registrations", "/raffles", "/projects", "/how-it-works", "/docs", "/alpha", "/faq", "/terms", "/privacy", "/contact", "/login"):
         response = desktop_page.goto(BASE + route, wait_until="domcontentloaded")
         assert response and response.ok, route
-        expect(desktop_page.get_by_role("navigation", name="Primary navigation")).to_be_visible()
+        print("Checking shared chrome:", route, flush=True)
+        expect(desktop_page.get_by_role("navigation", name="Primary navigation", exact=True)).to_have_count(1)
+        expect(desktop_page.get_by_role("navigation", name="Primary navigation", exact=True)).to_be_visible()
+        expect(desktop_page.locator("footer.ro-footer")).to_have_count(1)
         expect(desktop_page.locator(".ro-header .ui-wordmark")).to_be_visible()
         assert desktop_page.locator(".ro-header img").count() == 0, route
         assert desktop_page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ui-bg').trim()") in ("#10100f", "#f5f3eb"), route

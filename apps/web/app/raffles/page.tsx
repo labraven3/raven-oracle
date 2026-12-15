@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import SiteHeader from "../../components/SiteHeader";
 import { API_BASE_URL } from "@/lib/api-config";
 
 type Status = "ALL" | "ACTIVE" | "SCHEDULED" | "COMPLETED";
@@ -56,7 +55,7 @@ export default function RafflesPage() {
 
   return (
     <main className="min-h-screen bg-[#f7f8fb] text-[#15151d] dark:bg-[#07070a] dark:text-zinc-100">
-      <SiteHeader />
+      
       <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
         <header className="flex flex-col gap-5 border-b border-black/5 pb-7 dark:border-white/10 lg:flex-row lg:items-end lg:justify-between">
           <div>

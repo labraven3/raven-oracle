@@ -2,7 +2,6 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import SiteHeader from "../../components/SiteHeader";
 import { API_BASE_URL } from "@/lib/api-config";
 
 type Submission = { id: string; title: string; description: string; opportunityType: string; status: string; pointsAwarded?: number | null; createdAt: string; submittedBy?: { username?: string | null; displayName?: string | null; avatarUrl?: string | null }; project?: { name?: string | null } | null };
@@ -47,7 +46,7 @@ export default function AlphaPage() {
 
   return (
     <main className="min-h-screen bg-[#f7f8fb] text-[#15151d] dark:bg-[#07070a] dark:text-zinc-100">
-      <SiteHeader />
+      
       <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
         <header className="border-b border-black/5 pb-7 dark:border-white/10">
           <div className="max-w-3xl">

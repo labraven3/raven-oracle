@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import SiteHeader from "../../../../../components/SiteHeader";
 import { API_BASE_URL } from "@/lib/api-config";
 
 type ProjectType = "NFT" | "TOKEN" | "AIRDROP" | "OTHER";
@@ -133,7 +132,7 @@ export default function ProjectMetadataEditor() {
     return <input value={metadata[key] ?? ""} onChange={e => setMetadata(m => ({ ...m, [key]: e.target.value }))} type={key === "supply" || key === "decimals" ? "number" : isDateField(key) ? "datetime-local" : "text"} min={key === "supply" || key === "decimals" ? "0" : undefined} placeholder={key === "collectionContractAddress" || key === "contractAddress" ? "0x…" : undefined} className={common} />;
   };
 
-  return <main className="min-h-screen bg-[#06060a] text-zinc-100"><SiteHeader /><div className="mx-auto max-w-4xl px-5 py-10">
+  return <main className="min-h-screen bg-[#06060a] text-zinc-100"><div className="mx-auto max-w-4xl px-5 py-10">
     <Link href={`/dashboard/projects/${id}`} className="text-xs text-zinc-500 hover:text-violet-300">← Project dashboard</Link>
     <div className="mt-6"><span className="text-[9px] font-black tracking-[.2em] text-violet-300/60">PROJECT INFORMATION</span><h1 className="mt-2 text-4xl font-medium tracking-tight">Project details</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-500">Add the technical details participants need to understand your project. Only provide information you can verify.</p></div>
     {loading ? <div className="py-20 text-center text-sm text-zinc-600">Loading project information…</div> : <section className="mt-8 rounded-3xl border border-white/10 bg-[#0d0c11] p-6 sm:p-8">

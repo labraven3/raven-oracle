@@ -1,4 +1,3 @@
-import SiteHeader from "@/components/SiteHeader";
 
 export default function HowItWorks() {
   const steps = [
@@ -12,7 +11,7 @@ export default function HowItWorks() {
 
   return (
     <main className="min-h-screen bg-[#07070a] text-zinc-100">
-      <SiteHeader />
+      
       <section className="mx-auto max-w-5xl px-5 py-16">
         <span className="text-[9px] font-black tracking-[.2em] text-violet-300/60">HOW IT WORKS</span>
         <h1 className="mt-3 text-5xl font-medium tracking-tight">From task to fair draw.</h1>

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import SiteHeader from "../../../../components/SiteHeader";
 import { API_BASE_URL } from "@/lib/api-config";
 
 type Entry = {
@@ -177,7 +176,7 @@ export default function CreatorRaffleOperations() {
   if (loading) {
     return (
       <main className="min-h-screen bg-[#06060a] text-zinc-500">
-        <SiteHeader />
+        
         <div className="mx-auto max-w-6xl p-10">Loading raffle management…</div>
       </main>
     );
@@ -186,7 +185,7 @@ export default function CreatorRaffleOperations() {
   if (!raffle) {
     return (
       <main className="min-h-screen bg-[#06060a] text-zinc-400">
-        <SiteHeader />
+        
         <div className="mx-auto max-w-3xl p-10">{error || "Raffle not found"}</div>
       </main>
     );
@@ -229,7 +228,7 @@ export default function CreatorRaffleOperations() {
 
   return (
     <main className="min-h-screen bg-[#06060a] text-zinc-100">
-      <SiteHeader />
+      
       <div className="mx-auto max-w-6xl px-5 py-8">
         <Link href="/dashboard/creator" className="text-xs text-zinc-500 hover:text-violet-300">
           ← Dashboard

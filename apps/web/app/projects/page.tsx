@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import SiteHeader from "../../components/SiteHeader";
 import { API_BASE_URL } from "@/lib/api-config";
 
 type ProjectType = "ALL" | "NFT";
@@ -66,7 +65,7 @@ export default function ProjectsPage() {
   }, [type, chain, debouncedSearch]);
 
   return <main className="min-h-screen bg-[#06060a] text-zinc-100">
-    <SiteHeader />
+    
     <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
       <div className="overflow-hidden rounded-[28px] border border-white/10 bg-[#0d0c11]">
         <header className="border-b border-white/10 px-5 py-5 sm:px-7">

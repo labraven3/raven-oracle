@@ -296,3 +296,9 @@ html body .re-page .re-display{font-family:Arial,Helvetica,sans-serif;letter-spa
 html body .re-page .re-display em{font-family:Georgia,"Times New Roman",serif;font-weight:400}
 html body .re-page .re-feature-main{color:var(--re-paper-ink)!important}
 html body .re-page .re-feature-main h3,html body .re-page .re-feature-main p,html body .re-page .re-feature-main a{color:var(--re-paper-ink)!important}
+
+/* Shared navigation is token-driven, without legacy theme utility classes. */
+html body .ui-nav-item{color:var(--ui-muted);transition:color .16s ease}
+html body .ui-nav-item:hover,html body .ui-nav-item[aria-current="page"]{color:var(--ui-ink)!important}
+html body .ui-nav-menu{background:var(--ui-panel);color:var(--ui-ink);border-color:var(--ui-rule);border-radius:3px}
+html body .ui-nav-menu .ui-nav-item:hover{background:var(--ui-raised)}

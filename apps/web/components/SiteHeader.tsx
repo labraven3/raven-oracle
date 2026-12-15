@@ -85,20 +85,20 @@ export default function SiteHeader() {
   const nav = [["/", "Discover"], ["/raffles", "Raffles"], ["/projects", "Projects"], ["/collabs", "Collabs"], ["/how-it-works", "How it Works"], ["/docs", "Docs"]] as const;
 
   return (
-    <nav className={`ro-header sticky top-0 z-50 border-b backdrop-blur-xl ${theme==="light"?"border-slate-200 bg-white/90 text-slate-900":"border-white/10 bg-[#09090d]/90 text-zinc-100"}`} aria-label="Primary navigation">
+    <nav className="ro-header sticky top-0 z-50 border-b" aria-label="Primary navigation">
       <div className="mx-auto flex min-h-[64px] max-w-[1380px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 sm:px-6 lg:flex-nowrap lg:px-10 lg:py-0">
         <Link href="/" className="shrink-0" aria-label="Raven Oracle home"><RavenLogo compact /></Link>
         <div className="order-3 min-w-0 basis-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:order-none lg:flex-1 lg:basis-auto">
-          <div className="flex min-w-max items-center justify-start gap-2 lg:justify-center px-1 py-1 text-[12px] font-semibold sm:gap-6 sm:text-[14px] lg:gap-8">{nav.map(([href, label]) => <Link key={href} href={href} aria-current={pathname===href||(href==="/collabs"&&(pathname==="/collabs"||pathname.startsWith("/collabs/")))?"page":undefined} className={`whitespace-nowrap rounded-lg px-2.5 py-2 transition-colors ${(pathname===href||(href!=="/"&&pathname.startsWith(href+"/"))||(href==="/collabs"&&(pathname==="/collabs"||pathname.startsWith("/collabs/")))) ? (theme==="light"?"bg-violet-100 text-violet-700":"bg-violet-500/10 text-violet-300") : (theme==="light"?"text-slate-600 hover:text-violet-700":"text-zinc-400 hover:text-white")}`}>{label}</Link>)}</div>
+          <div className="flex min-w-max items-center justify-start gap-2 lg:justify-center px-1 py-1 text-[12px] font-semibold sm:gap-6 sm:text-[14px] lg:gap-8">{nav.map(([href,label])=><Link key={href} href={href} aria-current={pathname===href||(href!=="/"&&pathname.startsWith(href+"/"))?"page":undefined} className="ui-nav-item whitespace-nowrap px-2.5 py-2">{label}</Link>)}</div>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button type="button" onClick={toggleTheme} aria-label="Toggle color theme" className="ui-theme-control">{theme==="dark"?"Light":"Dark"}</button>
           {!authChecked ? null : isLoggedIn ? (
             <>
-              <Link href="/dashboard" className="rounded-lg border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-[9px] font-black text-violet-200 hover:border-violet-400/60 hover:bg-violet-500/20 sm:px-4 sm:text-[10px]">Dashboard</Link>
+              <Link href="/dashboard" className="ui-nav-login">Dashboard</Link>
               <div className="relative" ref={profileRef}>
                 <button type="button" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen} aria-haspopup="menu" className="ui-nav-login">Profile</button>
-                {profileOpen && <div className="absolute right-0 mt-2 w-48 rounded-xl border border-white/10 bg-[#0d0c11] p-2 shadow-2xl" role="menu"><Link href="/account" onClick={() => setProfileOpen(false)} className="block rounded-lg px-3 py-2.5 text-xs font-bold text-zinc-200 hover:bg-white/5">My Profile</Link><button type="button" onClick={() => { toggleTheme(); setProfileOpen(false); }} className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-xs font-bold text-zinc-200 hover:bg-white/5"><span>Theme</span><span>{theme === "dark" ? "Dark" : "Light"}</span></button></div>}
+                {profileOpen && <div className="ui-nav-menu absolute right-0 mt-2 w-48 border p-2" role="menu"><Link href="/account" onClick={() => setProfileOpen(false)} className="ui-nav-item block px-3 py-2.5 text-xs font-bold">My Profile</Link><button type="button" onClick={() => { toggleTheme(); setProfileOpen(false); }} className="ui-nav-item flex w-full items-center justify-between px-3 py-2.5 text-xs font-bold"><span>Theme</span><span>{theme === "dark" ? "Dark" : "Light"}</span></button></div>}
               </div>
             </>
           ) : (
