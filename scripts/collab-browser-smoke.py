@@ -19,12 +19,16 @@ with sync_playwright() as p:
     browser = p.chromium.launch()
     errors = []
 
-    def context(role, width=1440, height=1000):
+    def context(role, width=1440, height=1000, admin_cookie=True):
         ctx = browser.new_context(viewport={"width": width, "height": height})
         # Keep the test completely local (including third-party artwork).
         ctx.route("**/*", lambda route: route.continue_() if urlsplit(route.request.url).hostname in ("127.0.0.1", "localhost") else route.abort())
         if role:
             key = "raven_admin_token" if role in ("admin", "pendingAdmin") else "raven_token"
+            # The Next proxy checks the HttpOnly cookie before any page JS runs.
+            # Match the real admin-login session shape in disposable CI only.
+            if key == "raven_admin_token" and admin_cookie:
+                ctx.add_cookies([{"name": key, "value": fixture[role], "url": BASE, "httpOnly": True, "sameSite": "Lax", "secure": False}])
             ctx.add_init_script(script=f"localStorage.setItem({json.dumps(key)}, {json.dumps(fixture[role])});")
         page = ctx.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -38,6 +42,24 @@ with sync_playwright() as p:
         if not path.startswith("/admin"):
             expect(page.get_by_role("navigation", name="Primary navigation", exact=True)).to_have_count(1)
             expect(page.locator("footer.ro-footer")).to_have_count(1)
+
+    def admin_diagnostics(page, label):
+        # Never emit token values, cookies, request headers or full query strings.
+        try:
+            print("Admin diagnostic:", json.dumps({
+                "label": label,
+                "path": urlsplit(page.url).path,
+                "title": page.title(),
+                "headings": page.locator("h1, h2, [role=heading]").all_text_contents()[:12],
+                "has_admin_cookie": any(c["name"] == "raven_admin_token" for c in page.context.cookies(BASE)),
+                "browser_overview_status": page.evaluate("""async () => {
+                    try { return (await fetch('/api/admin/overview', {credentials:'include',cache:'no-store'})).status; }
+                    catch { return 'network error'; }
+                }""")
+            }), flush=True)
+            page.screenshot(path=str(output / ("admin-" + label + ".png")), full_page=True, timeout=10000)
+        except Exception as error:
+            print("Admin diagnostics unavailable:", type(error).__name__, flush=True)
 
     def api(ctx, path, role=None, method="GET", data=None):
         headers = {"Authorization": "Bearer " + fixture[role]} if role else {}
@@ -163,18 +185,46 @@ with sync_playwright() as p:
     assert overview.json()["success"]
     projects_response = api(admin, "/admin/projects?status=SUBMITTED", "admin")
     assert projects_response.status == 200, ("approved admin projects", projects_response.status)
+    # Missing cookie must fail at the server-side route gate, even with localStorage.
+    no_cookie, no_cookie_page = context("admin", admin_cookie=False)
+    try:
+        no_cookie_page.goto(BASE + "/admin", wait_until="domcontentloaded")
+        expect(no_cookie_page).to_have_url(re.compile(r"/admin/login$"), timeout=20000)
+        expect(no_cookie_page.get_by_role("heading", name="Admin Panel", exact=True)).to_be_visible()
+    except Exception:
+        admin_diagnostics(no_cookie_page, "missing-cookie-failure")
+        raise
+    finally:
+        no_cookie.close()
+
+    # An unapproved admin has a real cookie and reaches the client approval gate.
     pending_admin, pending_page = context("pendingAdmin")
-    assert api(pending_admin, "/admin/overview", "pendingAdmin").status == 403
-    pending_page.goto(BASE + "/admin", wait_until="domcontentloaded")
-    expect(pending_page).to_have_url(re.compile(r"/admin/login$"), timeout=20000)
-    expect(pending_page.get_by_role("heading", name="Admin Panel", exact=True)).to_be_visible()
-    assert pending_page.get_by_role("heading", name="Moderation center.", exact=True).count() == 0
-    pending_admin.close()
-    visit(admin_page, "/admin", "Moderation center.")
-    expect(admin_page.locator(".admin-shell .ui-wordmark")).to_be_visible()
-    admin_page.get_by_role("button", name="Toggle color theme").click()
-    expect(admin_page.locator("html")).to_have_attribute("data-theme", "light")
-    admin_page.screenshot(path=str(output / "desktop-editorial-admin-light.png"), full_page=True)
+    try:
+        assert api(pending_admin, "/admin/overview", "pendingAdmin").status == 403
+        assert pending_admin.request.get(BASE + "/api/admin/overview").status == 403
+        pending_page.goto(BASE + "/admin", wait_until="domcontentloaded")
+        expect(pending_page).to_have_url(re.compile(r"/admin/login$"), timeout=20000)
+        expect(pending_page.get_by_role("heading", name="Admin Panel", exact=True)).to_be_visible()
+        assert pending_page.get_by_role("heading", name="Moderation center.", exact=True).count() == 0
+    except Exception:
+        admin_diagnostics(pending_page, "pending-approval-failure")
+        raise
+    finally:
+        pending_admin.close()
+
+    # Verify both cookie-only API access and the actual protected browser route.
+    try:
+        assert admin.request.get(BASE + "/api/admin/overview").status == 200
+        visit(admin_page, "/admin", "Moderation center.")
+        expect(admin_page).to_have_url(BASE + "/admin")
+        assert admin_page.evaluate("""async () => (await fetch('/api/admin/overview', {credentials:'include',cache:'no-store'})).status""") == 200
+        expect(admin_page.locator(".admin-shell .ui-wordmark")).to_be_visible()
+        admin_page.get_by_role("button", name="Toggle color theme").click()
+        expect(admin_page.locator("html")).to_have_attribute("data-theme", "light")
+        admin_page.screenshot(path=str(output / "desktop-editorial-admin-light.png"), full_page=True)
+    except Exception:
+        admin_diagnostics(admin_page, "approved-session-failure")
+        raise
     # Existing legacy home API must still work.
     assert api(founder, "/home").ok
     for ctx in (founder, partner, cm, participant, admin):
