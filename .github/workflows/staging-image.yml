@@ -31,13 +31,59 @@ jobs:
           dc up -d --no-build --pull never --wait --wait-timeout 600
           curl -fsS http://127.0.0.1:3300/api/health
           curl -fsS http://127.0.0.1:3300/ > "$RUNNER_TEMP/raven-home.html"
-          # Verify the actual product-first homepage served by this exact image.
-          for expected in 'NFT raffles and whitelist collaborations' 'Browse raffles' 'Create a project' 'Open founder workspace' 'Whitelist collaborations'; do
-            if ! grep -Fq "$expected" "$RUNNER_TEMP/raven-home.html"; then
-              printf 'Homepage smoke check failed: missing %s\n' "$expected" >&2
-              exit 1
-            fi
-          done
+          # Read element text, not raw markup or serialized Next.js payloads.
+          python3 - "$RUNNER_TEMP/raven-home.html" <<'PY'
+          import sys
+          from html.parser import HTMLParser
+
+          class HomeParser(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True)
+                  self.elements = []
+                  self.active = None
+                  self.ignored = None
+
+              def handle_starttag(self, tag, attrs):
+                  if tag in ("script", "style", "template"):
+                      self.ignored = tag
+                  if self.ignored:
+                      return
+                  if tag in ("h1", "h2", "a"):
+                      self.active = (tag, dict(attrs), [])
+
+              def handle_data(self, data):
+                  if self.active and not self.ignored:
+                      self.active[2].append(data)
+
+              def handle_endtag(self, tag):
+                  if self.ignored:
+                      if tag == self.ignored:
+                          self.ignored = None
+                      return
+                  if self.active and self.active[0] == tag:
+                      kind, attrs, parts = self.active
+                      self.elements.append((kind, attrs, " ".join("".join(parts).split())))
+                      self.active = None
+
+          parser = HomeParser()
+          with open(sys.argv[1], encoding="utf-8") as source:
+              parser.feed(source.read())
+          parser.close()
+          checks = [
+              ("h1", None, "NFT raffles and whitelist collaborations"),
+              ("h2", None, "Raffles"),
+              ("h2", None, "Whitelist collaborations"),
+              ("h2", None, "NFT projects"),
+              ("a", "/raffles", "Browse raffles"),
+              ("a", "/projects/new", "Create a project"),
+              ("a", "/collabs/workspace", "Open founder workspace ↗"),
+          ]
+          for tag, href, expected in checks:
+              if not any(kind == tag and (href is None or attrs.get("href") == href)
+                         and label == expected for kind, attrs, label in parser.elements):
+                  raise SystemExit(f"Homepage smoke check failed: missing {tag} {expected!r} (href={href!r})")
+              print(f"Homepage smoke check passed: {tag} {expected}")
+          PY
           grep -Fq "${GITHUB_SHA:0:7}" "$RUNNER_TEMP/raven-home.html"
           curl -fsSI http://127.0.0.1:3300/collabs | grep -i 'x-robots-tag: noindex, nofollow'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3300/api/collabs/workspaces)" = 401
