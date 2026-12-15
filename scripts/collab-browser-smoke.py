@@ -52,6 +52,21 @@ with sync_playwright() as p:
     desktop_page.get_by_role("button", name="Toggle color theme").click()
     expect(desktop_page.locator("html")).to_have_attribute("data-theme", "light")
     desktop_page.screenshot(path=str(output / "desktop-raven-editorial-light.png"), full_page=True)
+    # Public shell/theme coverage: verify the actual routes, not only the homepage.
+    for route in ("/collabs", "/collabs/marketplace", "/collabs/intelligence", "/collabs/workspace", "/collabs/partner", "/collabs/campaigns", "/collabs/my-registrations", "/raffles", "/projects", "/how-it-works", "/docs", "/alpha", "/faq", "/terms", "/privacy", "/contact", "/login"):
+        response = desktop_page.goto(BASE + route, wait_until="domcontentloaded")
+        assert response and response.ok, route
+        expect(desktop_page.get_by_role("navigation", name="Primary navigation")).to_be_visible()
+        expect(desktop_page.locator(".ro-header .ui-wordmark")).to_be_visible()
+        assert desktop_page.locator(".ro-header img").count() == 0, route
+        assert desktop_page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ui-bg').trim()") in ("#10100f", "#f5f3eb"), route
+    desktop_page.goto(BASE + "/admin/login", wait_until="domcontentloaded")
+    expect(desktop_page.locator(".ui-auth-brand .ui-wordmark")).to_be_visible()
+    expect(desktop_page.get_by_label("Email", exact=True)).to_be_visible()
+    expect(desktop_page.get_by_label("Password", exact=True)).to_be_visible()
+    desktop_page.screenshot(path=str(output / "desktop-editorial-admin-login.png"), full_page=True)
+    desktop_page.goto(BASE + "/raven-nonexistent-test-route", wait_until="domcontentloaded")
+    expect(desktop_page.get_by_role("heading", name="That page doesn't exist.")).to_be_visible()
     desktop_guest.close()
     guest, page = context(None, 390, 844)
     visit(page, "/", "A whitelist should not be a favour.")
