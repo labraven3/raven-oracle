@@ -24,7 +24,7 @@ with sync_playwright() as p:
         # Keep the test completely local (including third-party artwork).
         ctx.route("**/*", lambda route: route.continue_() if urlsplit(route.request.url).hostname in ("127.0.0.1", "localhost") else route.abort())
         if role:
-            key = "raven_admin_token" if role == "admin" else "raven_token"
+            key = "raven_admin_token" if role in ("admin", "pendingAdmin") else "raven_token"
             ctx.add_init_script(script=f"localStorage.setItem({json.dumps(key)}, {json.dumps(fixture[role])});")
         page = ctx.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -157,6 +157,19 @@ with sync_playwright() as p:
     assert not data["productionReady"] and not data["liveServicesVerified"]
     assert data["counts"]["activeCampaigns"] == 1
     assert data["config"]["planning"] and not data["config"]["settlement"]
+    # Readiness alone is insufficient: the moderation portal separately requires approval.
+    overview = api(admin, "/admin/overview", "admin")
+    assert overview.status == 200, ("approved admin overview", overview.status)
+    assert overview.json()["success"]
+    projects_response = api(admin, "/admin/projects?status=SUBMITTED", "admin")
+    assert projects_response.status == 200, ("approved admin projects", projects_response.status)
+    pending_admin, pending_page = context("pendingAdmin")
+    assert api(pending_admin, "/admin/overview", "pendingAdmin").status == 403
+    pending_page.goto(BASE + "/admin", wait_until="domcontentloaded")
+    expect(pending_page).to_have_url(re.compile(r"/admin/login$"), timeout=20000)
+    expect(pending_page.get_by_role("heading", name="Admin Panel", exact=True)).to_be_visible()
+    assert pending_page.get_by_role("heading", name="Moderation center.", exact=True).count() == 0
+    pending_admin.close()
     visit(admin_page, "/admin", "Moderation center.")
     expect(admin_page.locator(".admin-shell .ui-wordmark")).to_be_visible()
     admin_page.get_by_role("button", name="Toggle color theme").click()
