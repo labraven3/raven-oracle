@@ -95,6 +95,48 @@ with sync_playwright() as p:
     desktop_page.screenshot(path=str(output / "desktop-editorial-admin-login.png"), full_page=True)
     desktop_page.goto(BASE + "/raven-nonexistent-test-route", wait_until="domcontentloaded")
     expect(desktop_page.get_by_role("heading", name="That page doesn't exist.")).to_be_visible()
+    # Computed browser colors, not token declarations, must meet WCAG AA in both themes.
+    def assert_primary_contrast(locator, label):
+        expect(locator).to_be_visible()
+        def measure(state):
+            result = locator.evaluate("""el => {
+                const style = getComputedStyle(el);
+                const canvas = document.createElement('canvas');
+                canvas.width = canvas.height = 1;
+                const ctx = canvas.getContext('2d');
+                const rgb = value => {
+                    ctx.clearRect(0,0,1,1); ctx.fillStyle = value; ctx.fillRect(0,0,1,1);
+                    return Array.from(ctx.getImageData(0,0,1,1).data);
+                };
+                const lum = c => c.slice(0,3).map(x => x/255).map(x => x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4)
+                    .reduce((sum,x,i) => sum+x*[.2126,.7152,.0722][i],0);
+                const fg = rgb(style.color), bg = rgb(style.backgroundColor);
+                const a = lum(fg), b = lum(bg);
+                return {fg, bg, image:style.backgroundImage, ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+            }""")
+            assert result["fg"][3] == result["bg"][3] == 255 and result["image"] == "none" and result["ratio"] >= 4.5, (label, state, result)
+        measure("default")
+        locator.hover()
+        measure("hover")
+        locator.focus()
+        measure("focus")
+        locator.evaluate("el => el.blur()")
+        contrast_page.mouse.move(0, 0)
+
+    for theme in ("dark", "light"):
+        contrast_ctx, contrast_page = context(None)
+        contrast_ctx.add_init_script(script=f"localStorage.setItem('raven_theme', {json.dumps(theme)});")
+        contrast_page.emulate_media(reduced_motion="reduce")
+        for path, controls in (
+            ("/admin/login", [("button", re.compile(r"Sign in|Login to Admin Panel", re.I))]),
+            ("/raven-nonexistent-test-route", [("link", re.compile(r"Return to Discover|Browse raffles", re.I))]),
+            ("/raffles", [("link", "Protected campaigns"), ("button", "All")]),
+        ):
+            contrast_page.goto(BASE + path, wait_until="domcontentloaded")
+            expect(contrast_page.locator("html")).to_have_attribute("data-theme", theme)
+            for role, name in controls:
+                assert_primary_contrast(contrast_page.get_by_role(role, name=name, exact=isinstance(name, str)), (theme, path, str(name)))
+        contrast_ctx.close()
     desktop_guest.close()
     guest, page = context(None, 390, 844)
     visit(page, "/", "A whitelist should not be a favour.")

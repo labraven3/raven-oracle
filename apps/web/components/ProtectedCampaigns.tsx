@@ -22,7 +22,7 @@ async function api<T>(suffix: string, options: RequestInit = {}): Promise<T> {
 export default function ProtectedCampaigns({ id }: { id?: string }) {
   const { theme } = useTheme();
   const light = theme === "light";
-  const panel = light ? "border-slate-200 bg-white" : "border-white/10 bg-[#111118]";
+  const panel = light ? "ui-editorial-panel" : "ui-editorial-panel";
   const muted = light ? "text-slate-600" : "text-zinc-400";
   const [rows,setRows] = useState<Campaign[]>([]);
   const [loading,setLoading] = useState(true);
@@ -98,14 +98,14 @@ export default function ProtectedCampaigns({ id }: { id?: string }) {
   }
   return <div className={`min-h-screen ${light?"bg-[#f6f7fb] text-slate-900":"bg-[#09090d] text-zinc-100"}`}><div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
     <Link href={id?"/collabs/campaigns":"/collabs"} className={`text-sm ${muted}`}>← {id?"All protected campaigns":"Raven Collabs"}</Link>
-    <p className="mt-6 text-xs font-semibold uppercase tracking-widest text-violet-500">Raven Guard · Registration preview</p>
+    <p className="mt-6 text-xs font-semibold uppercase tracking-widest ui-editorial-eyebrow">Raven Guard · Registration preview</p>
     <h1 className="mt-3 text-4xl font-semibold tracking-tight">{id?"Protected campaign":"Protected campaigns"}</h1>
     <p className={`mt-4 max-w-3xl text-sm leading-6 ${muted}`}>Founder-reserved and independently accepted community allocations. Register your interest using a linked Discord account. Experimental EVM or Solana message-signature verification is available after registration, depending on the accepted mint target. Draw and internal settlement are separately gated; no on-chain mint grants are issued.</p>
-    {error&&<p role="alert" className="mt-5 rounded-xl border border-amber-500/30 p-4 text-sm">{error} <Link href="/login" className="underline">Sign in</Link></p>}
+    {error&&<p role="alert" className="mt-5 ui-preview-notice border p-4 text-sm">{error} <Link href="/login" className="underline">Sign in</Link></p>}
     {message&&<p role="status" className="mt-5 rounded-xl border border-emerald-500/30 p-4 text-sm">{message}</p>}
-    <div className={`mt-7 grid gap-4 ${id?"":"sm:grid-cols-2"}`}>{loading?<p>Loading campaigns…</p>:rows.length===0?<p className={`rounded-2xl border p-6 ${panel}`}>No available campaigns.</p>:rows.map(c=>{
+    <div className={`mt-7 grid gap-4 ${id?"":"sm:grid-cols-2"}`}>{loading?<p>Loading campaigns…</p>:rows.length===0?<p className={`rounded-none border p-6 ${panel}`}>No available campaigns.</p>:rows.map(c=>{
       const open=c.status==="OPEN"&&Date.now()>=new Date(c.opensAt).getTime()&&Date.now()<new Date(c.closesAt).getTime();
-      return <article key={c.id} className={`rounded-2xl border p-6 ${panel}`}><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{c.agreement.workspace.project.name}</h2><p className={`mt-1 text-sm ${muted}`}>{c.agreement.communityName}</p></div><span className="text-xs font-semibold text-violet-500">{c.status==="SETTLED"?"Internally settled":open?"Registration open":"Registration closed"}</span></div>
+      return <article key={c.id} className={`rounded-none border p-6 ${panel}`}><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{c.agreement.workspace.project.name}</h2><p className={`mt-1 text-sm ${muted}`}>{c.agreement.communityName}</p></div><span className="text-xs font-semibold text-violet-500">{c.status==="SETTLED"?"Internally settled":open?"Registration open":"Registration closed"}</span></div>
       <div className="mt-5 grid grid-cols-2 gap-3">{[{name:"GTD",value:c.agreement.gtd},{name:"FCFS",value:c.agreement.fcfs}].map(t=><div key={t.name} className="rounded-xl border border-current/10 p-4"><p className={`text-xs ${muted}`}>{t.name} reserved</p><p className="mt-2 text-3xl font-semibold">{t.value}</p></div>)}</div>
       <p className={`mt-4 text-sm ${muted}`}>{c._count.entries} registrations · Closes {new Date(c.closesAt).toLocaleString()}</p>
       {c.agreement.mintChain?<div className={`mt-4 rounded-xl border border-current/10 p-3 text-sm ${muted}`}><p>Manually reviewed mint target · {c.agreement.mintChain}</p><p className="mt-1 break-all font-mono text-xs">{c.agreement.mintAddress}</p><p className="mt-1 text-xs">Not an on-chain control or mint eligibility guarantee.</p></div>:<p className="mt-4 text-xs text-amber-500">Unbound identity preview · Solana only · no mint grants</p>}

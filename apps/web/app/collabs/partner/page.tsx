@@ -19,7 +19,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 export default function PartnerInboxPage() {
   const { theme } = useTheme();
   const light = theme === "light";
-  const panel = light ? "border-slate-200 bg-white" : "border-white/10 bg-[#111118]";
+  const panel = light ? "ui-editorial-panel" : "ui-editorial-panel";
   const muted = light ? "text-slate-600" : "text-zinc-400";
   const [rows, setRows] = useState<Agreement[]>([]);
   const [loading,setLoading] = useState(true);
@@ -42,12 +42,12 @@ export default function PartnerInboxPage() {
   }
   return <div className={`min-h-screen ${light?"bg-[#f6f7fb] text-slate-900":"bg-[#09090d] text-zinc-100"}`}><div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
     <Link href="/collabs" className={`text-sm ${muted}`}>← Raven Collabs</Link>
-    <p className="mt-6 text-xs font-semibold uppercase tracking-widest text-violet-500">Raven Guard · Staging preview</p>
+    <p className="mt-6 text-xs font-semibold uppercase tracking-widest ui-editorial-eyebrow">Raven Guard · Staging preview</p>
     <h1 className="mt-3 text-4xl font-semibold tracking-tight">Community inbox</h1>
     <p className={`mt-4 max-w-2xl text-sm leading-6 ${muted}`}>Review the exact allocations offered to your verified community. Acceptance cannot create wallets or grant mint rights.</p>
-    {error&&<p role="alert" className="mt-4 rounded-xl border border-amber-500/30 p-4 text-sm">{error} <Link href="/login" className="underline">Sign in</Link></p>}
+    {error&&<p role="alert" className="mt-4 ui-preview-notice border p-4 text-sm">{error} <Link href="/login" className="underline">Sign in</Link></p>}
     {message&&<p role="status" className="mt-4 rounded-xl border border-emerald-500/30 p-4 text-sm">{message}</p>}
-    <div className="mt-7 space-y-4">{loading?<p>Loading inbox…</p>:rows.length===0?<p className={`rounded-2xl border p-6 ${panel}`}>No accessible proposals.</p>:rows.map(a=><article key={a.id} className={`rounded-2xl border p-6 ${panel}`}>
+    <div className="mt-7 space-y-4">{loading?<p>Loading inbox…</p>:rows.length===0?<p className={`rounded-none border p-6 ${panel}`}>No accessible proposals.</p>:rows.map(a=><article key={a.id} className={`rounded-none border p-6 ${panel}`}>
       <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{a.workspace.project.name}</h2><p className={`mt-1 text-sm ${muted}`}>For {a.communityName}</p></div><span className="text-xs font-semibold">{a.state}</span></div>
       <div className="mt-5 grid grid-cols-2 gap-3"><div className="rounded-xl border border-current/10 p-4"><p className={`text-xs ${muted}`}>GTD</p><p className="mt-2 text-3xl font-semibold">{a.gtd}</p></div><div className="rounded-xl border border-current/10 p-4"><p className={`text-xs ${muted}`}>FCFS</p><p className="mt-2 text-3xl font-semibold">{a.fcfs}</p></div></div>
       <p className={`mt-4 text-sm ${muted}`}>{a.campaignPolicy === "raven-protected-v1" ? "Protected registration: 72 hours after reservation. Discord membership must predate opening by 7 days; project team and representative are excluded. Message-signature identity preview is available; draws and internal awards require independently verified evidence and staging enablement." : "Legacy proposal: no protected campaign; ask the founder to recreate it."}</p><p className={`mt-4 break-all text-sm ${muted}`}>{a.mintChain?"Manually reviewed mint target: "+a.mintChain+" · "+a.mintAddress:"Unbound identity preview. No mint target is part of these terms."}</p><details className={`mt-4 text-xs ${muted}`}><summary>Exact terms commitment</summary><p className="mt-2 break-all font-mono">{a.termsHash}</p></details>
