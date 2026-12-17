@@ -1,0 +1,31 @@
+# Fair collector allocation
+
+Raven Oracle should support genuine collectors, legitimate traders and communities without giving bots or insiders an unfair advantage. It is not a system for preventing resale or claiming to identify a person's motives from a wallet.
+
+## Product contract
+- Creator Studio: let a founder choose direct public applications, protected community allocations, or a hybrid with explicit spot caps per pool. Never require an alpha group to participate in a public allocation.
+- Publish eligibility rules, dates, allocation sizes and draw method before applications open. Pin policy version and evidence configuration to each campaign. No silent edits after opening.
+- Collector: connect wallet, sign a one-time challenge, complete any disclosed humanity check, view eligibility and human-readable reasons, and request review before the deadline. No private keys or seed phrases.
+- Community: use existing protected collaboration, unique entry, settlement and sealed allowlist infrastructure; no CM-selected replacements or undisclosed reserved spots.
+- Wallet history: initially informational or opt-in positive criteria (e.g. prior collection engagement), with chain, source, window and rationale disclosed. No rejection for flipping, trading frequency alone, holding duration alone, NFT portfolio value, group membership or a new wallet.
+- Humanity verification: provider adapter returning verified/missing/unavailable; do not present a numeric humanity score until there is real, calibrated evidence. No claim of guaranteed bot detection. Suspected abuse or unavailable data requires review, not a definitive accusation.
+- Enforce duplicate wallet/participant and confirmed campaign automation abuse server-side. Use transaction-level uniqueness and existing replay-protected wallet challenges. Evidence must be server-derived, scoped, timestamped, and attributable to a versioned verifier. Never trust flags supplied by a browser.
+- Review: authorized reviewers only; reason, evidence reference and audit event required; review deadlines and appeals visible. Never expose raw identifiers, signatures, behavioral histories or provider payloads publicly.
+- Freeze: resolve pending entries or apply a prepublished deadline policy; no unverifiable entries enter draw. Commit policy hash and eligible candidate set before existing auditable random draw. No post-freeze edits. Respect existing allocation, settlement and randomness invariants.
+- Publish a privacy-preserving result receipt with pool counts, eligible count, exclusion counts by broad category, snapshot commitment, draw proof and allocation totals. Avoid marketing claims of perfect humanity or guaranteed fairness.
+
+## Incremental rollout
+1. Pure eligibility evaluator and unit cases (this PR). It is not wired into production or an active campaign yet.
+2. Map existing protected raffle and collaboration routes and authorization boundaries. Add additive persistence and an opt-in campaign policy, authenticated evidence adapters, review workflow, expiry and transaction-safe uniqueness. Preserve current behavior for legacy campaigns.
+3. Add actual founder configuration, collector application and reviewer UI using existing shared chrome; use plain product-first copy. Add direct/hybrid allocation only through real existing draw machinery, not a parallel insecure draw.
+4. Integrate policy and evidence commitments into the existing protected snapshot, settlement and independently verifiable receipts; add migration, concurrency, replay, cross-workspace authorization, privacy, provider outage, review, and full browser regression tests.
+5. Run unit tests, full typecheck, lint, build, CI and immutable image workflow. Deploy only to the existing staging environment after gates pass and rollback is verified. Production unchanged; no new paid services or infrastructure without approval.
+
+## Test the initial evaluator
+From the repository root after dependency installation:
+```sh
+npx tsx --test scripts/collector-eligibility.test.ts
+```
+
+## Release blockers
+No real humanity provider or wallet analytics integration is selected by this PR. No automatic wallet scoring, live UI, migration, campaign execution, or staging deployment is claimed. Before any live use, verify provider terms, chain coverage, data minimization, cost, evidence quality, false positives, and appeal handling.
