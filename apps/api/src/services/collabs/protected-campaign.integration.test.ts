@@ -227,6 +227,67 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await decide(project.id,remaining.id,founder.id,"CANCEL");
     assert.equal((await readPublicDrawReceipt(historical.campaign.id)).stage,"UNAVAILABLE");
     assert.ok((await prisma.collabPool.findMany({where:{projectId:project.id}})).every(p=>p.reserved===0&&p.distributed===0));
+    // Scheduled founder policy is part of partner-accepted immutable terms.
+    const {partnerInbox}=await import("./community.service.js");
+    const {parseCollectorSchedule}=await import("./collector-schedule-policy.js");
+    const future=new Date(Date.now()+600000);
+    const scheduledInput={requestId:randomUUID(),communityId:community.id,gtd:1,fcfs:1,collector:{opensAt:future.toISOString(),config}};
+    await assert.rejects(propose(project.id,cm.id,scheduledInput),/COLLAB_FORBIDDEN/);
+    const scheduled=await propose(project.id,founder.id,scheduledInput);
+    assert.equal((await propose(project.id,founder.id,scheduledInput)).id,scheduled.id);
+    await assert.rejects(propose(project.id,founder.id,{...scheduledInput,collector:{...scheduledInput.collector,opensAt:new Date(future.getTime()+1).toISOString()}}),/REQUEST_ID_CONFLICT/);
+    assert.equal((await partnerInbox(partner.id)).find(x=>x.id===scheduled.id)?.termsHash,collabTermsHash(scheduled));
+    await assert.rejects(acceptProposal(partner.id,project.id,scheduled.id,collabTermsHash({...scheduled,collectorTerms:null})),/TERMS_HASH_MISMATCH/);
+    await acceptProposal(partner.id,project.id,scheduled.id,collabTermsHash(scheduled));
+    await assert.rejects(prisma.collabAgreement.update({where:{id:scheduled.id},data:{collectorTerms:{...parseCollectorSchedule(scheduledInput.collector),opensAt:new Date(future.getTime()+1).toISOString()}}}));
+    await Promise.all([decide(project.id,scheduled.id,founder.id,"RESERVE"),decide(project.id,scheduled.id,founder.id,"RESERVE")]);
+    const planned=await prisma.protectedCollabCampaign.findUniqueOrThrow({where:{agreementId:scheduled.id},include:{collectorEligibilityPolicy:true}});
+    assert.equal(planned.opensAt.getTime(),future.getTime());
+    assert.ok(planned.collectorEligibilityPolicy?.lockedAt && planned.collectorEligibilityPolicy.lockedAt<future);
+    assert.equal(planned.collectorEligibilityPolicy.policyHash,hashCollectorEligibilityConfig(config));
+    assert.equal((await readPublicDrawReceipt(planned.id)).stage,"SCHEDULED");
+    await assert.rejects(registerProtectedInterest(planned.id,participant.id),/CAMPAIGN_CLOSED/);
+    await assert.rejects(upsertCollectorEligibilityPolicy(founder.id,planned.id,config),/COLLECTOR_POLICY_IMMUTABLE/);
+    await assert.rejects(prisma.collectorEligibilityPolicy.update({where:{campaignId:planned.id},data:{policyHash:"0".repeat(64)}}));
+    await decide(project.id,scheduled.id,founder.id,"CANCEL");
+    // Scheduled closed disposable fixture, with a real signed wallet proof and
+    // no fabricated provider clearance. Missing evidence is pending and does
+    // not change the legacy draw candidate list.
+    const pastClose=new Date(Date.now()-30000), pastOpen=new Date(pastClose.getTime()-72*3600000);
+    const pastSchedule=parseCollectorSchedule({opensAt:pastOpen.toISOString(),config});
+    const pastEntryAt=new Date(pastClose.getTime()-3600000), pastChallengeAt=new Date(pastEntryAt.getTime()+1000), pastExpiry=new Date(pastChallengeAt.getTime()+300000);
+    const closed=await prisma.$transaction(async tx=>{
+      const a=await tx.collabAgreement.create({data:{requestId:randomUUID(),projectId:project.id,proposedById:founder.id,communityId:community.id,communityName:community.name,communityUrl:community.officialUrl,gtd:1,fcfs:0,campaignPolicy:"raven-protected-v1",collectorTerms:pastSchedule,state:"RESERVED"}});
+      const termsHash=collabTermsHash(a);
+      await tx.collabAcceptance.create({data:{agreementId:a.id,acceptedById:partner.id,termsHash,acceptedAt:new Date(pastOpen.getTime()-2000)}});
+      await tx.collabPool.update({where:{projectId_tier:{projectId:project.id,tier:"GTD"}},data:{reserved:1}});
+      await tx.collabLedgerEvent.create({data:{agreementId:a.id,tier:"GTD",action:"RESERVE",count:1,actorUserId:founder.id}});
+      const c=await tx.protectedCollabCampaign.create({data:{agreementId:a.id,termsHash,policyVersion:"raven-protected-v1",opensAt:pastOpen,closesAt:pastClose,createdAt:new Date(pastOpen.getTime()-1000)}});
+      await tx.collectorEligibilityPolicy.create({data:{campaignId:c.id,...config,policyHash:pastSchedule.policyHash,lockedAt:new Date(pastOpen.getTime()-1000)}});
+      const e=await tx.protectedCollabEntry.create({data:{campaignId:c.id,userId:participant.id,discordAccountId:"123456789012345680",guildJoinedAt:new Date(pastOpen.getTime()-8*86400000),verifiedAt:pastEntryAt,createdAt:pastEntryAt}});
+      const nonce="c".repeat(64),message=walletChallengeMessage({origin:new URL(env.WEB_ORIGIN).origin,campaignId:c.id,entryId:e.id,userId:participant.id,termsHash,address,nonce,expiresAt:pastExpiry});
+      const ch=await tx.protectedWalletChallenge.create({data:{entryId:e.id,address,message,nonce,createdAt:pastChallengeAt,expiresAt:pastExpiry}});
+      await tx.protectedWalletProof.create({data:{entryId:e.id,campaignId:c.id,challengeId:ch.id,address,signature:sign(null,Buffer.from(message),privateKey).toString("hex"),verifiedAt:new Date(pastChallengeAt.getTime()+1000)}});
+      return {c,e,a};
+    });
+    const advisory=await freezeProtectedSnapshot(closed.c.id);
+    assert.equal(advisory.candidateCount,1);
+    assert.ok(advisory.collectorCommitment);
+    assert.equal((advisory.collectorCommitment as {pendingCount:number}).pendingCount,1);
+    assert.deepEqual((advisory.collectorCommitment as {eligibleEntryIds:string[]}).eligibleEntryIds,[]);
+    assert.equal((advisory.collectorCommitment as {enforcementActive:boolean}).enforcementActive,false);
+    const {frozenCollectorCommitment}=await import("./collector-snapshot.service.js");
+    await prisma.$transaction(async tx=>{
+      const c=await tx.protectedCollabCampaign.findUniqueOrThrow({where:{id:closed.c.id},include:{agreement:true,collectorEligibilityPolicy:true}});
+      const candidates=advisory.candidates as {id:string;wallet:string}[];
+      await frozenCollectorCommitment(tx,c,candidates,advisory.collectorCommitment);
+      await assert.rejects(frozenCollectorCommitment(tx,c,candidates,{...advisory.collectorCommitment as object,eligibleEntryIds:[closed.e.id]}),/COLLECTOR_COMMITMENT_MISMATCH/);
+    });
+    await assert.rejects(prisma.protectedDrawSnapshot.update({where:{campaignId:closed.c.id},data:{collectorCommitment:{eligibleEntryIds:[closed.e.id]}}}));
+    await assert.rejects(refreshMyCollectorEvidence(closed.c.id,participant.id),/COLLECTOR_REVIEW_WINDOW_CLOSED/);
+    await assert.rejects(prisma.collectorAssessment.create({data:{entryId:closed.e.id,campaignId:closed.c.id,policyVersion:config.policyVersion,policyHash:pastSchedule.policyHash,status:"ELIGIBLE",reasons:[],evidence:{},observedAt:pastEntryAt,expiresAt:pastExpiry}}));
+    await decide(project.id,closed.a.id,founder.id,"CANCEL");
+    assert.ok((await prisma.collabPool.findMany({where:{projectId:project.id}})).every(p=>p.reserved===0&&p.distributed===0));
     const evmWallet=Wallet.createRandom(), mint=Wallet.createRandom().address;
     const target={chain:"eip155:8453",address:mint,verificationNote:"Independent test fixture mint evidence"};
     await assert.rejects(reviewMintTarget(project.id,cm.id,target),/ADMIN_REQUIRED/);

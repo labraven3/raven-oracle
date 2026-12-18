@@ -651,6 +651,7 @@ model CollabAgreement {
   community CollabCommunity? @relation(fields: [communityId], references: [id], onDelete: Restrict)
   acceptance CollabAcceptance?
   campaignPolicy String?
+  collectorTerms Json?
   mintChain String?
   mintAddress String?
   campaign ProtectedCollabCampaign?
@@ -778,6 +779,7 @@ model ProtectedDrawSnapshot {
   receiptHash String
   candidateCount Int
   candidates Json
+  collectorCommitment Json?
   gtd Int
   fcfs Int
   beaconChainHash String

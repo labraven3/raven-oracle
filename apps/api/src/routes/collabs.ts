@@ -39,6 +39,7 @@ const proposal = z.object({
   requestId: uuid,
   communityId: uuid,
   gtd: amount, fcfs: amount,
+  collector: z.object({opensAt:z.iso.datetime(),config:z.unknown()}).strict().optional(),
 }).strict().refine(v => v.gtd + v.fcfs > 0);
 function enabled(_req: Request, res: Response, next: NextFunction) {
   if (env.COLLAB_PLANNING_ENABLED !== "true") return res.status(404).json({ success: false, code: "COLLAB_NOT_AVAILABLE" });

@@ -66,21 +66,65 @@ External humanity and automation checks are explicitly unavailable; without a
 configured verifier, no participant receives an automatic eligible result.
 Wallet history interfaces are informational only. Do not treat trading as abuse.
 
-**Release blockers:** reservation currently creates campaigns with opensAt equal
-to the reservation time. Consequently strict pre-opening policy setup cannot
-be reached for ordinary campaigns yet. The integration test seeds an opt-in
-policy in the disposable DB to verify the advisory path, not a production bypass.
-The next lifecycle slice must commit policy terms before opening, including
-the partner-accepted terms where applicable, and integrate policy/evidence
-commitments into the existing freeze/settlement protocol. Do not loosen policy
-immutability or introduce a parallel draw. Until then enforcementActive is
-always false, irrespective of enabled/locked configuration; no change to
-registration, wallet proof confirmation, snapshot eligibility or awards.
-Direct/hybrid campaigns remain unsupported by the current protected-community
-implementation.
+**Slice 3 historical limitation (resolved for scheduled proposals in Slice 4):**
+legacy reservations open immediately. Existing legacy campaigns are unchanged.
+The protected-community API supports scheduled advisory policies as described
+below; direct/hybrid modes and live collector enforcement remain unsupported.
 
 Collector CI now runs policy/evidence unit tests, Prisma validate/generate,
 full typecheck, migrations on disposable Postgres, existing protected-campaign
 integration (including simultaneous duplicate registration and wallet proof
 attempts, missing providers, appeals and audit immutability), draw regression
 tests, lint and build. No provider requests or real deployment are made.
+
+
+## Slice 4 — scheduled, partner-accepted advisory commitments
+
+Founder-only POST /workspaces/:projectId/proposals may include
+`collector: { opensAt: "<UTC ISO timestamp with milliseconds>", config: {...} }`.
+The config must enable PROTECTED_COMMUNITY with the supported policy version.
+The opening is a future timestamp; the existing 72-hour window begins then.
+The proposal immediately commits the canonical policy hash, advisory mode
+and opening to v5 collaboration terms. Partner inbox returns those exact
+terms; acceptance and reservation must occur before opening. Changes require
+a new proposal and new independent acceptance, not a policy override.
+Reservation and locked policy creation are one transaction. Existing
+immediate-open proposals, marketplace offers and v1–v4 terms remain unchanged.
+The public receipt reports SCHEDULED before opening; registration and wallet
+proof still use the existing time and authorization checks.
+
+For these scheduled campaigns the freeze derives the advisory commitment from
+the existing validated wallet candidate set, never client-provided IDs.
+Assessment freshness is evaluated at the final millisecond before closing,
+with a five-minute maximum assessment TTL and the same evidence provenance
+checks. The latest pre-close assessment is selected by observedAt descending,
+then assessment ID ascending. Missing, stale, mismatched, unrecognized or
+unresolved evidence is pending, not eligible. Appeals must be resolved before
+the exclusive closing deadline; no retrospective override. The commitment
+contains policy version/hash, cutoff, prospective eligible IDs, pending and
+ineligible counts and a digest of the underlying decisions. No raw assessment
+payload, identity, wallet, or appeal text is disclosed. The receipt hash
+appends a versioned advisory commitment while the existing snapshotHash,
+candidate order, beacon plan, witness and settlement allocation stay unchanged.
+Draw evidence and settlement reconstruct and compare the commitment using
+immutable historical evidence. Database guards reject scheduled policy
+changes and post-freeze entry/proof/assessment/appeal writes. Serializable
+freeze detects concurrent scheduled writes via the campaign row.
+
+**Explicit release boundary:** advisory mode is NOT eligibility enforcement.
+There is NO configured humanity or automation provider and no candidate is
+treated as collector-eligible merely because of registration or wallet proof.
+The actual protected draw uses its original candidate set (including pending
+advisory participants) and existing prior-award duplicate rules. Do not
+advertise an eligibility-filtered mint or activate these changes in production.
+A real, independently reviewed provider and an explicitly versioned
+enforcing draw protocol, reviewer/UI flow, independent witness compatibility
+review, and end-to-end staging validation are still required before filtering
+live winners. No provider spend or deployment is authorized by this slice.
+
+CI includes schedule/commitment unit tests and disposable database tests for
+scheduled reservation, policy/partner binding, races, legacy behavior,
+missing evidence, tampering and frozen writes, in addition to full typecheck,
+build and prior protected draw/wallet/settlement tests. The pinned unchanged
+frontend lint baseline (53 errors, 60 warnings) remains a release blocker;
+no lint rules are disabled.

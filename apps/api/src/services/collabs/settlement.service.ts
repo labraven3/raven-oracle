@@ -1,6 +1,7 @@
 import { buildMintManifest } from "./mint-manifest-policy.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { frozenCollectorCommitment } from "./collector-snapshot.service.js";
 import { prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
 import { CollabError,lockProject,lockCommunity,ensureIndependentPartner,activeUser } from "./workspace.service.js";
@@ -20,7 +21,7 @@ export async function settleProtectedCampaign(campaignId:string){
   if(beacon.signature!==pre.drawEvidence.beaconSignature||beacon.randomness!==pre.drawEvidence.randomness)fail(409,"BEACON_EVIDENCE_MISMATCH");
   return prisma.$transaction(async tx=>{
     await lockProject(tx,pre.agreement.projectId);
-    const c=await tx.protectedCollabCampaign.findUnique({where:{id:campaignId},include:{agreement:{include:{acceptance:true}},drawSnapshot:true,drawEvidence:true,settlement:true}});
+    const c=await tx.protectedCollabCampaign.findUnique({where:{id:campaignId},include:{agreement:{include:{acceptance:true}},collectorEligibilityPolicy:true,drawSnapshot:true,drawEvidence:true,settlement:true}});
     if(!c)fail(404,"CAMPAIGN_NOT_AVAILABLE");
     if(c.settlement)return c.settlement;
     if(await tx.collabSealedAllowlist.findUnique({where:{projectId:c.agreement.projectId}}))fail(409,"ALLOWLIST_SEALED");
@@ -31,7 +32,8 @@ export async function settleProtectedCampaign(campaignId:string){
     const target=await tx.collabMintTarget.findUnique({where:{projectId:a.projectId}});
     if(!target||target.chain!==a.mintChain||target.address!==a.mintAddress||c.termsHash!==collabTermsHash(a)||a.acceptance?.termsHash!==c.termsHash||a.acceptance?.acceptedById!==community.representativeId)fail(409,"INVALID_MINT_TERMS");
     const candidates=candidatesSchema.parse(s.candidates);
-    const rebuilt=buildSnapshot({campaignId,termsHash:c.termsHash,closesAt:c.closesAt,frozenAt:s.frozenAt,gtd:a.gtd,fcfs:a.fcfs,candidates});
+    const collectorCommitment=await frozenCollectorCommitment(tx,c,candidates,s.collectorCommitment);
+    const rebuilt=buildSnapshot({campaignId,termsHash:c.termsHash,closesAt:c.closesAt,frozenAt:s.frozenAt,gtd:a.gtd,fcfs:a.fcfs,candidates,collectorCommitment});
     if(s.snapshotHash!==rebuilt.snapshotHash||s.receiptHash!==rebuilt.receiptHash||e.receiptHash!==s.receiptHash||e.beaconRound!==s.beaconRound||e.beaconRound!==beacon.round||s.beaconAt.getTime()!==rebuilt.beaconAt.getTime()||Date.now()<s.beaconAt.getTime()||e.randomness!==beacon.randomness||e.beaconSignature!==beacon.signature||e.witnessKey!==env.COLLAB_WITNESS_PUBLIC_KEY||!verifyWitness(s,{campaignId,receiptHash:e.receiptHash,beaconRound:e.beaconRound,witnessedAt:e.witnessedAt.toISOString(),signature:e.witnessSignature},e.witnessKey))fail(409,"DRAW_EVIDENCE_MISMATCH");
     // Strict chronological order makes duplicate-award precedence independent of worker arrival order.
     const earlier=await tx.protectedCollabCampaign.findFirst({where:{id:{not:campaignId},status:"OPEN",settlement:{is:null},agreement:{projectId:a.projectId,state:"RESERVED",mintChain:a.mintChain,mintAddress:a.mintAddress},OR:[{closesAt:{lt:c.closesAt}},{closesAt:c.closesAt,id:{lt:c.id}}]},select:{id:true}});

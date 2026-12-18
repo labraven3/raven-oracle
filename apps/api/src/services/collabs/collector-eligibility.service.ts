@@ -19,7 +19,7 @@ async function campaignContext(tx: Tx, campaignId: string) {
       opensAt: true,
       closesAt: true,
       status: true,
-      agreement: { select: { projectId: true } },
+      agreement: { select: { projectId: true, collectorTerms:true } },
       collectorEligibilityPolicy: true,
     },
   });
@@ -78,7 +78,7 @@ export async function upsertCollectorEligibilityPolicy(
     const campaign = await campaignContext(tx, campaignId);
     await membership(tx, campaign.agreement.projectId, userId, ["FOUNDER"]);
     const existing = campaign.collectorEligibilityPolicy;
-    if (campaign.status !== "OPEN") throw new CollabError(409, "COLLECTOR_POLICY_IMMUTABLE");
+    if (campaign.agreement.collectorTerms !== null || campaign.status !== "OPEN") throw new CollabError(409, "COLLECTOR_POLICY_IMMUTABLE");
     try {
       assertCollectorEligibilityPolicyMutable({
         lockedAt: existing?.lockedAt ?? null,
@@ -150,7 +150,7 @@ export async function lockCollectorEligibilityPolicy(
     const existing = campaign.collectorEligibilityPolicy;
     if (!existing) throw new CollabError(404, "COLLECTOR_POLICY_NOT_FOUND");
     if (existing.lockedAt) return present(existing);
-    if (campaign.status !== "OPEN" || new Date() >= campaign.opensAt) throw new CollabError(409, "COLLECTOR_POLICY_IMMUTABLE");
+    if (campaign.agreement.collectorTerms !== null || campaign.status !== "OPEN" || new Date() >= campaign.opensAt) throw new CollabError(409, "COLLECTOR_POLICY_IMMUTABLE");
     const policy = await tx.collectorEligibilityPolicy.update({
       where: { id: existing.id },
       data: { lockedAt: new Date() },

@@ -4,6 +4,7 @@ import { prisma } from "../../lib/prisma.js";
 import { applyAllocationAction } from "./allocation-policy.js";
 import { collabTermsHash, independentPartner } from "./partner-policy.js";
 import { PROTECTED_POLICY, campaignWindow } from "./protected-policy.js";
+import { parseCollectorSchedule, scheduledTerms } from "./collector-schedule-policy.js";
 
 type Tx = Prisma.TransactionClient;
 type Role = "FOUNDER" | "CM" | "AUDITOR";
@@ -117,21 +118,26 @@ export async function ensureIndependentPartner(tx: Tx, projectId: string, propos
   if (!independentPartner(proposerId, representativeId, Boolean(member))) fail(409, "PARTNER_PROJECT_ROLE_CONFLICT");
 }
 
-type Proposal = { requestId: string; communityId: string; gtd: number; fcfs: number };
+type Proposal = { requestId: string; communityId: string; gtd: number; fcfs: number; collector?: unknown };
 export async function propose(projectId: string, actorId: string, input: Proposal) {
   return prisma.$transaction(async tx => {
     await lockProject(tx, projectId);
-    await membership(tx, projectId, actorId, ["FOUNDER", "CM"]);
+    await membership(tx, projectId, actorId, input.collector === undefined ? ["FOUNDER", "CM"] : ["FOUNDER"]);
+    let schedule = null;
+    if (input.collector !== undefined) {
+      try { schedule = parseCollectorSchedule(input.collector); } catch { fail(400,"INVALID_COLLECTOR_SCHEDULE"); }
+    }
     if(await tx.collabSealedAllowlist.findUnique({where:{projectId}}))fail(409,"ALLOWLIST_SEALED");
     const old = await tx.collabAgreement.findUnique({ where: { projectId_requestId: { projectId, requestId: input.requestId } } });
     if (old) {
-      if (old.proposedById !== actorId || old.communityId !== input.communityId || old.gtd !== input.gtd || old.fcfs !== input.fcfs) fail(409, "REQUEST_ID_CONFLICT");
+      if (old.proposedById !== actorId || old.communityId !== input.communityId || old.gtd !== input.gtd || old.fcfs !== input.fcfs || JSON.stringify(scheduledTerms(old.collectorTerms)) !== JSON.stringify(schedule)) fail(409, "REQUEST_ID_CONFLICT");
       return old;
     }
+    if (schedule && Date.parse(schedule.opensAt) <= Date.now()) fail(409,"COLLECTOR_OPENING_PASSED");
     const community = await lockCommunity(tx, input.communityId);
     await ensureIndependentPartner(tx, projectId, actorId, community.representativeId);
     const target=await tx.collabMintTarget.findUnique({where:{projectId}});
-    const created = await tx.collabAgreement.create({ data: { projectId, proposedById: actorId, ...input, communityName: community.name, communityUrl: community.officialUrl, campaignPolicy: PROTECTED_POLICY, mintChain:target?.chain??null, mintAddress:target?.address??null } });
+    const created = await tx.collabAgreement.create({ data: { projectId, proposedById: actorId, requestId:input.requestId, communityId:input.communityId, gtd:input.gtd, fcfs:input.fcfs, ...(schedule ? {collectorTerms:schedule} : {}), communityName: community.name, communityUrl: community.officialUrl, campaignPolicy: PROTECTED_POLICY, mintChain:target?.chain??null, mintAddress:target?.address??null } });
     await audit(tx, projectId, actorId, "Verified community collaboration proposed", { agreementId: created.id, communityId: community.id, termsHash: collabTermsHash(created) });
     return created;
   });
@@ -145,6 +151,7 @@ export async function decide(projectId: string, agreementId: string, actorId: st
     await membership(tx, projectId, actorId, ["FOUNDER"]);
     const agreement = await tx.collabAgreement.findFirst({ where: { id: agreementId, projectId } });
     if (!agreement) fail(404, "AGREEMENT_NOT_FOUND");
+    const schedule = scheduledTerms(agreement.collectorTerms);
     if (decision === "RESERVE") {
       if(await tx.collabSealedAllowlist.findUnique({where:{projectId}}))fail(409,"ALLOWLIST_SEALED");
       if (!agreement.communityId) fail(409, "VERIFIED_COMMUNITY_REQUIRED");
@@ -153,6 +160,7 @@ export async function decide(projectId: string, agreementId: string, actorId: st
       const acceptance = await tx.collabAcceptance.findUnique({ where: { agreementId } });
       if (!acceptance || acceptance.acceptedById !== community.representativeId || acceptance.termsHash !== collabTermsHash(agreement)) fail(409, "PARTNER_ACCEPTANCE_REQUIRED");
       if (agreement.state === "RESERVED") return agreement;
+      if (schedule && (automatic || Date.parse(schedule.opensAt) <= Date.now() || acceptance.acceptedAt >= new Date(schedule.opensAt))) fail(409,"COLLECTOR_OPENING_PASSED");
       if (agreement.campaignPolicy !== PROTECTED_POLICY) fail(409, "NEW_PROTECTED_TERMS_REQUIRED");
       const offer=agreement.offerId?await tx.collabOffer.findUnique({where:{id:agreement.offerId}}):null;
       if(automatic&&(!offer||offer.closedAt||offer.founderId!==actorId||offer.maxAutoCampaigns<=0||!agreement.mintChain||!agreement.mintAddress))fail(409,"AUTO_APPROVAL_NOT_AUTHORIZED");
@@ -196,8 +204,14 @@ export async function decide(projectId: string, agreementId: string, actorId: st
     const state = decision === "RESERVE" ? "RESERVED" : "CANCELLED";
     const updated = await tx.collabAgreement.update({ where: { id: agreementId }, data: { state } });
     if (decision === "RESERVE") {
-      const window = campaignWindow(new Date());
-      await tx.protectedCollabCampaign.create({ data: { agreementId, termsHash: collabTermsHash(agreement), policyVersion: PROTECTED_POLICY, ...window } });
+      const lockedAt = new Date();
+      const window = campaignWindow(schedule ? new Date(schedule.opensAt) : lockedAt);
+      if (schedule && lockedAt >= window.opensAt) fail(409,"COLLECTOR_OPENING_PASSED");
+      const campaign = await tx.protectedCollabCampaign.create({ data: { agreementId, termsHash: collabTermsHash(agreement), policyVersion: PROTECTED_POLICY, ...window } });
+      if (schedule) {
+        await tx.collectorEligibilityPolicy.create({data:{campaignId:campaign.id,...schedule.config,policyHash:schedule.policyHash,lockedAt}});
+        await audit(tx,projectId,actorId,"Scheduled advisory collector policy locked with accepted terms",{campaignId:campaign.id,policyHash:schedule.policyHash,termsHash:campaign.termsHash,opensAt:schedule.opensAt});
+      }
     } else {
       await tx.protectedCollabCampaign.updateMany({ where: { agreementId, status: "OPEN" }, data: { status: "CANCELLED" } });
     }

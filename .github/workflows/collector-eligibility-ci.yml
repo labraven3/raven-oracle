@@ -42,6 +42,7 @@ jobs:
       - run: npx tsx --test scripts/collector-eligibility.test.ts
       - run: npx tsx --test apps/api/src/services/collabs/collector-eligibility-policy.test.ts
       - run: npx tsx --test apps/api/src/services/collabs/collector-evidence-policy.test.ts
+      - run: npx tsx --test apps/api/src/services/collabs/collector-snapshot-policy.test.ts
       - run: npx prisma validate --schema prisma/schema.prisma
       - run: npx prisma generate --schema prisma/schema.prisma
       - run: npm run typecheck

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { frozenCollectorCommitment } from "./collector-snapshot.service.js";
 import { prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
 import { CollabError,lockProject,lockCommunity,ensureIndependentPartner } from "./workspace.service.js";
@@ -33,7 +34,7 @@ export async function buildDrawEvidence(campaignId:string){
   const beacon=await fetchVerifiedQuicknet(pre.beaconRound);
   return prisma.$transaction(async tx=>{
     await lockProject(tx,pre.campaign.agreement.projectId);
-    const c=await tx.protectedCollabCampaign.findUnique({where:{id:campaignId},include:{agreement:{include:{acceptance:true}},drawSnapshot:true,drawEvidence:true}});
+    const c=await tx.protectedCollabCampaign.findUnique({where:{id:campaignId},include:{agreement:{include:{acceptance:true}},collectorEligibilityPolicy:true,drawSnapshot:true,drawEvidence:true}});
     if(!c||c.status!=="OPEN"||c.agreement.state!=="RESERVED"||!c.agreement.communityId||!c.drawSnapshot)fail(409,"CAMPAIGN_NOT_AVAILABLE");
     if(c.drawEvidence)return c.drawEvidence;
     const a=c.agreement,s=c.drawSnapshot;
@@ -41,7 +42,8 @@ export async function buildDrawEvidence(campaignId:string){
     await ensureIndependentPartner(tx,a.projectId,a.proposedById,community.representativeId);
     if(c.termsHash!==collabTermsHash(a)||a.acceptance?.termsHash!==c.termsHash||a.acceptance?.acceptedById!==community.representativeId)fail(409,"INVALID_CAMPAIGN_TERMS");
     const candidates=candidateSchema.parse(s.candidates);
-    const rebuilt=buildSnapshot({campaignId,termsHash:c.termsHash,closesAt:c.closesAt,frozenAt:s.frozenAt,gtd:a.gtd,fcfs:a.fcfs,candidates});
+    const collectorCommitment=await frozenCollectorCommitment(tx,c,candidates,s.collectorCommitment);
+    const rebuilt=buildSnapshot({campaignId,termsHash:c.termsHash,closesAt:c.closesAt,frozenAt:s.frozenAt,gtd:a.gtd,fcfs:a.fcfs,candidates,collectorCommitment});
     if(s.receiptHash!==rebuilt.receiptHash||s.snapshotHash!==rebuilt.snapshotHash||s.beaconChainHash!==rebuilt.beaconChainHash||s.beaconRound!==rebuilt.beaconRound||s.beaconAt.getTime()!==rebuilt.beaconAt.getTime()||s.gtd!==a.gtd||s.fcfs!==a.fcfs||s.candidateCount!==candidates.length||s.receiptHash!==pre.receiptHash||beacon.round!==s.beaconRound||!verifyWitness(s,witness,key))fail(409,"SNAPSHOT_EVIDENCE_MISMATCH");
     const result=selectProtectedWinners(candidates,s.snapshotHash,beacon.randomness,a.gtd,a.fcfs);
     return tx.protectedDrawEvidence.create({data:{campaignId,receiptHash:s.receiptHash,beaconRound:beacon.round,beaconSignature:beacon.signature,randomness:beacon.randomness,witnessKey:key,witnessSignature:witness.signature,witnessedAt:new Date(witness.witnessedAt),result}});

@@ -1,4 +1,6 @@
 import type { Prisma } from "@prisma/client";
+import { assertScheduledPolicy } from "./collector-schedule-policy.js";
+import { collabTermsHash } from "./partner-policy.js";
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
 import { activeUser, CollabError, lockProject } from "./workspace.service.js";
@@ -15,12 +17,15 @@ async function context(tx: Tx, campaignId: string) {
   if (!initial) fail(404, "CAMPAIGN_NOT_AVAILABLE");
   await lockProject(tx, initial.agreement.projectId);
   const campaign = await tx.protectedCollabCampaign.findUnique({ where: { id: campaignId }, include: {
-    agreement: { include: { community: true } }, collectorEligibilityPolicy: true, drawSnapshot: { select: { campaignId: true } },
+    agreement: { include: { community: true, acceptance:true } }, collectorEligibilityPolicy: true, drawSnapshot: { select: { campaignId: true } },
   } });
   if (!campaign || campaign.agreement.projectId !== initial.agreement.projectId) fail(404, "CAMPAIGN_NOT_AVAILABLE");
   if (campaign.status !== "OPEN" || campaign.agreement.state !== "RESERVED" || !campaign.agreement.community ||
       campaign.agreement.community.revokedAt || campaign.drawSnapshot || new Date() < campaign.opensAt || new Date() >= campaign.closesAt)
     fail(409, "COLLECTOR_REVIEW_WINDOW_CLOSED");
+  try {
+    if (assertScheduledPolicy(campaign) && (campaign.termsHash !== collabTermsHash(campaign.agreement) || campaign.agreement.acceptance?.termsHash !== campaign.termsHash || campaign.agreement.acceptance?.acceptedById !== campaign.agreement.community.representativeId)) throw new Error("terms");
+  } catch { fail(409,"INVALID_SCHEDULED_COLLECTOR_POLICY"); }
   const row = campaign.collectorEligibilityPolicy;
   if (!row?.enabled || !row.lockedAt || row.lockedAt > campaign.opensAt) fail(409, "COLLECTOR_POLICY_NOT_CONFIGURED");
   let config;
@@ -155,7 +160,9 @@ export async function submitCollectorAppeal(campaignId: string, actorId: string,
     const result = await assess(tx, ctx, entry);
     if (result.decision.status === "eligible") fail(409, "COLLECTOR_APPEAL_NOT_REQUIRED");
     const initialAssessmentId = await persist(tx, ctx, entry, result, actorId);
-    const appeal = await tx.collectorAppeal.create({ data: { entryId: entry.id, campaignId, initialAssessmentId, reason } });
+    const createdAt = new Date();
+    if (createdAt >= ctx.campaign.closesAt) fail(409,"COLLECTOR_REVIEW_WINDOW_CLOSED");
+    const appeal = await tx.collectorAppeal.create({ data: { entryId: entry.id, campaignId, initialAssessmentId, reason, createdAt } });
     await tx.auditLog.create({ data: { actorUserId: actorId, action: "ADMIN_ACTION", entityType: "CollectorAppeal", entityId: entry.id,
       summary: "Collector requested review", metadata: { campaignId, initialAssessmentId } } });
     return present(ctx, { ...entry, collectorAppeal: appeal }, result, initialAssessmentId);
@@ -187,8 +194,10 @@ export async function resolveCollectorAppeal(campaignId: string, entryId: string
     // decision is freshly recomputed from server evidence. A recheck can remain pending.
     const result = await assess(tx, ctx, entry);
     const resolutionAssessmentId = await persist(tx, ctx, entry, result, actorId);
+    const resolvedAt = new Date();
+    if (resolvedAt >= ctx.campaign.closesAt) fail(409,"COLLECTOR_REVIEW_WINDOW_CLOSED");
     const appeal = await tx.collectorAppeal.update({ where: { entryId }, data: {
-      resolutionAssessmentId, reviewedById: actorId, reviewReason: reason, resolvedAt: new Date(),
+      resolutionAssessmentId, reviewedById: actorId, reviewReason: reason, resolvedAt,
     } });
     await tx.auditLog.create({ data: { actorUserId: actorId, action: "ADMIN_ACTION", entityType: "CollectorAppeal", entityId: entry.id,
       summary: "Collector appeal rechecked and resolved", after: { decision: result.decision.status, resolutionAssessmentId, reason },

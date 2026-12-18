@@ -1,6 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
 import { CollabError, lockProject, activeUser, lockCommunity, ensureIndependentPartner } from "./workspace.service.js";
 import { collabTermsHash } from "./partner-policy.js";
+import { scheduledTerms } from "./collector-schedule-policy.js";
 
 function fail(status: number, code: string): never { throw new CollabError(status, code); }
 type VerifyInput = { name: string; officialUrl: string; discordGuildId: string; representativeId: string; verificationNote: string };
@@ -36,7 +37,7 @@ export async function directory(query: string) {
 export async function partnerInbox(userId: string) {
   const agreements = await prisma.collabAgreement.findMany({
     where: { community: { representativeId: userId, revokedAt: null }, workspace: { project: { status: "APPROVED", category: "NFT", deletedAt: null } } },
-    select: { id: true, projectId: true, proposedById: true, communityId: true, communityName: true, communityUrl: true, gtd: true, fcfs: true, campaignPolicy: true, mintChain:true, mintAddress:true, offerId:true, state: true, acceptance: { select: { acceptedAt: true, termsHash: true } }, workspace: { select: { project: { select: { name: true } } } } },
+    select: { id: true, projectId: true, proposedById: true, communityId: true, communityName: true, communityUrl: true, gtd: true, fcfs: true, campaignPolicy: true, mintChain:true, mintAddress:true, offerId:true, collectorTerms:true, state: true, acceptance: { select: { acceptedAt: true, termsHash: true } }, workspace: { select: { project: { select: { name: true } } } } },
     orderBy: { createdAt: "desc" }, take: 100,
   });
   return agreements.map(({proposedById, ...a}) => ({ ...a, termsHash: collabTermsHash({...a, proposedById}) }));
@@ -59,6 +60,8 @@ export async function acceptProposal(userId: string, projectId: string, agreemen
       return old;
     }
     if (agreement.state !== "PROPOSED") fail(409, "AGREEMENT_NOT_PROPOSED");
+    const schedule = scheduledTerms(agreement.collectorTerms);
+    if (schedule && Date.parse(schedule.opensAt) <= Date.now()) fail(409,"COLLECTOR_OPENING_PASSED");
     const accepted = await tx.collabAcceptance.create({ data: { agreementId, acceptedById: userId, termsHash } });
     await tx.auditLog.create({ data: { actorUserId: userId, action: "ADMIN_ACTION", entityType: "CollabWorkspace", entityId: projectId, summary: "Independent partner accepted exact terms", metadata: { agreementId, termsHash, communityId: community.id } } });
     return accepted;

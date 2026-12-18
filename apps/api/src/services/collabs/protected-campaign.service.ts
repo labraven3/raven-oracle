@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
 import { CollabError, lockProject, activeUser, lockCommunity, ensureIndependentPartner } from "./workspace.service.js";
 import { collabTermsHash } from "./partner-policy.js";
+import { assertScheduledPolicy } from "./collector-schedule-policy.js";
 import { PROTECTED_POLICY, campaignIsOpen, joinedBeforeCutoff, participantAllowed } from "./protected-policy.js";
 type Tx = Prisma.TransactionClient;
 function fail(status: number, code: string): never { throw new CollabError(status, code); }
@@ -32,7 +33,7 @@ async function guildMembership(guildId: string, discordId: string): Promise<Date
 
 const publicSelect = {
   id: true, opensAt: true, closesAt: true, status: true, policyVersion: true, termsHash: true,
-  agreement: { select: { projectId:true, gtd: true, fcfs: true, mintChain:true, mintAddress:true, communityName: true, workspace: { select: { project: { select: { name: true } } } } } },
+  agreement: { select: { projectId:true, gtd: true, fcfs: true, mintChain:true, mintAddress:true, collectorTerms:true, communityName: true, workspace: { select: { project: { select: { name: true } } } } } },
   _count: { select: { entries: true } },
 } satisfies Prisma.ProtectedCollabCampaignSelect;
 
@@ -57,11 +58,12 @@ export async function registerProtectedInterest(id: string, actorId: string) {
     // Use the same lock order as reservation/cancellation and partner acceptance.
     await lockProject(tx, pre.agreement.projectId);
     await activeUser(tx, actorId);
-    const row = await tx.protectedCollabCampaign.findUnique({ where: { id }, include: { agreement: { include: { acceptance: true } } } });
+    const row = await tx.protectedCollabCampaign.findUnique({ where: { id }, include: { agreement: { include: { acceptance: true } }, collectorEligibilityPolicy:true } });
     if (!row || !row.agreement.communityId || row.status !== "OPEN" || row.agreement.state !== "RESERVED") fail(409, "CAMPAIGN_NOT_AVAILABLE");
     const community = await lockCommunity(tx, row.agreement.communityId);
     await ensureIndependentPartner(tx, row.agreement.projectId, row.agreement.proposedById, community.representativeId);
     if (row.policyVersion !== PROTECTED_POLICY || row.agreement.campaignPolicy !== PROTECTED_POLICY || row.termsHash !== collabTermsHash(row.agreement) || row.agreement.acceptance?.termsHash !== row.termsHash || row.agreement.acceptance?.acceptedById !== community.representativeId) fail(409, "INVALID_CAMPAIGN_TERMS");
+    try { assertScheduledPolicy(row); } catch { fail(409,"INVALID_SCHEDULED_COLLECTOR_POLICY"); }
     if (community.discordGuildId !== pre.agreement.community?.discordGuildId || await linkedDiscord(tx, actorId) !== discordId) fail(409, "DISCORD_IDENTITY_CHANGED");
     const now = new Date();
     if (!campaignIsOpen(row.opensAt, row.closesAt, now) || now.getTime() - verifiedAt.getTime() > 30000) fail(409, "CAMPAIGN_CLOSED_OR_PROOF_STALE");
