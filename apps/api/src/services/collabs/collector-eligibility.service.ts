@@ -53,7 +53,7 @@ export async function getCollectorEligibilityPolicy(
 ) {
   return prisma.$transaction(async (tx) => {
     const campaign = await campaignContext(tx, campaignId);
-    await membership(tx, campaign.agreement.projectId, userId);
+    await membership(tx, campaign.agreement.projectId, userId, ["FOUNDER", "CM", "AUDITOR"]);
     return present(campaign.collectorEligibilityPolicy);
   });
 }
@@ -107,14 +107,16 @@ export async function upsertCollectorEligibilityPolicy(
         summary: existing
           ? "Collector eligibility policy updated"
           : "Collector eligibility policy created",
-        before: existing
+        ...(existing
           ? {
-              enabled: existing.enabled,
-              allocationMode: existing.allocationMode,
-              policyVersion: existing.policyVersion,
-              policyHash: existing.policyHash,
+              before: {
+                enabled: existing.enabled,
+                allocationMode: existing.allocationMode,
+                policyVersion: existing.policyVersion,
+                policyHash: existing.policyHash,
+              },
             }
-          : undefined,
+          : {}),
         after: {
           enabled: policy.enabled,
           allocationMode: policy.allocationMode,
