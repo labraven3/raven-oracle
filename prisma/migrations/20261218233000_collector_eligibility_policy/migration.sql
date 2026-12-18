@@ -11,6 +11,7 @@ CREATE TABLE "CollectorEligibilityPolicy" (
     "policy" JSONB NOT NULL,
     "policyHash" TEXT NOT NULL,
     "lockedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "CollectorEligibilityPolicy_pkey" PRIMARY KEY ("id")
 );
