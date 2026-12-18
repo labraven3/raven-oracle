@@ -16,16 +16,17 @@ export default function WinnersPage() {
   const [data, setData] = useState<Data | null>(null); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false); const [google, setGoogle] = useState<GoogleStatus>({ connected: false });
   useEffect(() => {
     const init = async () => {
-      try { setData(await api<Data>(`/raffles/${id}/winners`)); const raffleStatus = await api<GoogleStatus>(`/raffles/${id}/winners/export/google-sheets/status`); setGoogle(raffleStatus); }
+      try { setData(await api<Data>(`/raffles/${id}/winners`));
+        const params = new URLSearchParams(window.location.search);
+        const result = params.get("google");
+        const error = params.get("error");
+        if (result === "connected") setMessage("Google Drive connected. Winner Sheets will now be created in your Drive.");
+        if (error) setMessage(error);
+        if (result || error) window.history.replaceState({}, "", window.location.pathname);
+         const raffleStatus = await api<GoogleStatus>(`/raffles/${id}/winners/export/google-sheets/status`); setGoogle(raffleStatus); }
       catch (e) { setMessage(e instanceof Error ? e.message : "Unable to load winners"); }
     };
     void init();
-    const params = new URLSearchParams(window.location.search);
-    const result = params.get("google");
-    const error = params.get("error");
-    if (result === "connected") setMessage("Google Drive connected. Winner Sheets will now be created in your Drive.");
-    if (error) setMessage(error);
-    if (result || error) window.history.replaceState({}, "", window.location.pathname);
   }, [id]);
   const action = async (path: string) => { setBusy(true); setMessage(""); try { await api(path, { method: "POST" }); const data = await api<Data>(`/raffles/${id}/winners`); setData(data); } catch (e) { setMessage(e instanceof Error ? e.message : "Action failed"); } finally { setBusy(false); } };
   const connectGoogle = () => { window.location.href = `${API_BASE_URL}/auth/google/connect?returnTo=${encodeURIComponent(`/raffles/${id}/winners`)}`; };

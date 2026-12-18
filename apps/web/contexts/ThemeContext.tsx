@@ -1,4 +1,5 @@
 "use client";
+import { useStoredValue } from "@/lib/client-state";
 
 import { createContext, useContext, useEffect, useState } from "react";
 
@@ -12,23 +13,22 @@ type ThemeContextType = {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>("dark");
+  const saved = useStoredValue("raven_theme");
+  const [choice, setChoice] = useState<Theme | null>(null);
+  const theme = choice ?? (saved === "light" ? "light" : "dark");
 
   useEffect(() => {
-    const saved = localStorage.getItem("raven_theme");
-    const next: Theme = saved === "light" ? "light" : "dark";
-    setTheme(next);
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem("raven_theme", theme);
     document.documentElement.classList.toggle("dark", theme === "dark");
     document.documentElement.classList.toggle("light", theme === "light");
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
   }, [theme]);
 
-  const toggleTheme = () => setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    localStorage.setItem("raven_theme", next);
+    setChoice(next);
+  };
 
   return <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>;
 }

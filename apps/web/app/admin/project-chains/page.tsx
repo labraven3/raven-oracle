@@ -1,4 +1,5 @@
 "use client";
+import { scheduleRequest } from "@/lib/client-state";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -37,7 +38,7 @@ export default function AdminProjectChainsPage() {
     }
   };
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => scheduleRequest(() => load()), []);
 
   const filtered = useMemo(() => rows.filter((row) => {
     if (filter !== "ALL" && row.status !== filter) return false;

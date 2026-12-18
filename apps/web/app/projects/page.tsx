@@ -22,9 +22,9 @@ export default function ProjectsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    const timer = window.setTimeout(() => { if (search.trim() !== debouncedSearch) { setLoading(true); setError(""); setDebouncedSearch(search.trim()); } }, 300);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [search, debouncedSearch]);
 
   useEffect(() => {
     let active = true;
@@ -41,7 +41,7 @@ export default function ProjectsPage() {
     if (type === "NFT") params.set("projectType", "NFT");
     if (chain !== "ALL") params.set("chain", chain);
     if (debouncedSearch) params.set("search", debouncedSearch);
-    setLoading(true); setError("");
+
 
     fetch(`${API_BASE_URL}/projects/discovery?${params}`, { cache: "default", signal: controller.signal })
       .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.message ?? "Unable to load projects"); return d; })
@@ -69,8 +69,8 @@ export default function ProjectsPage() {
     <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
       <div className="overflow-hidden rounded-[28px] border border-white/10 bg-[#0d0c11]">
         <header className="border-b border-white/10 px-5 py-5 sm:px-7">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between"><div><div className="text-[11px] font-semibold uppercase tracking-[.18em] text-zinc-600">Discovery / NFT directory</div><h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">NFT projects</h1></div><div className="flex flex-wrap gap-2"><Link href="/projects/new" className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-black">Submit a project</Link><select value={chain} onChange={e => setChain(e.target.value)} className="rounded-xl border border-white/10 bg-[#121318] px-4 py-2.5 text-xs font-semibold"><option value="ALL">All chains</option>{chains.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}</select></div></div>
-          <div className="mt-5 flex flex-col gap-3 lg:flex-row"><label className="flex flex-1 items-center rounded-xl border border-white/10 bg-black/20 px-4"><span className="mr-3 text-zinc-600">⌕</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search projects" className="w-full bg-transparent py-3 text-sm outline-none placeholder:text-zinc-600" /></label><div className="flex gap-2"><button onClick={() => setType("ALL")} className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${type === "ALL" ? "border-white bg-white text-black" : "border-white/10 text-zinc-400"}`}>All projects</button><button onClick={() => setType("NFT")} className={`rounded-xl border px-4 py-2.5 text-[10px] font-black ${type === "NFT" ? "border-white bg-white text-black" : "border-white/10 text-zinc-400"}`}>NFT</button></div></div>
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between"><div><div className="text-[11px] font-semibold uppercase tracking-[.18em] text-zinc-600">Discovery / NFT directory</div><h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">NFT projects</h1></div><div className="flex flex-wrap gap-2"><Link href="/projects/new" className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-black">Submit a project</Link><select value={chain} onChange={e => { setLoading(true); setError(""); setChain(e.target.value); }} className="rounded-xl border border-white/10 bg-[#121318] px-4 py-2.5 text-xs font-semibold"><option value="ALL">All chains</option>{chains.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}</select></div></div>
+          <div className="mt-5 flex flex-col gap-3 lg:flex-row"><label className="flex flex-1 items-center rounded-xl border border-white/10 bg-black/20 px-4"><span className="mr-3 text-zinc-600">⌕</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search projects" className="w-full bg-transparent py-3 text-sm outline-none placeholder:text-zinc-600" /></label><div className="flex gap-2"><button onClick={() => { if (type !== "ALL") { setLoading(true); setError(""); setType("ALL"); } }} className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${type === "ALL" ? "border-white bg-white text-black" : "border-white/10 text-zinc-400"}`}>All projects</button><button onClick={() => { if (type !== "NFT") { setLoading(true); setError(""); setType("NFT"); } }} className={`rounded-xl border px-4 py-2.5 text-[10px] font-black ${type === "NFT" ? "border-white bg-white text-black" : "border-white/10 text-zinc-400"}`}>NFT</button></div></div>
         </header>
         <div className="flex items-center justify-between px-5 py-4 text-[10px] font-semibold text-zinc-600 sm:px-7"><span>{loading ? "Loading…" : `${projects.length} projects`}</span><span>Sort by: <b className="text-zinc-300">Newest ↓</b></span></div>
         {error && <div className="mx-5 mb-5 rounded-xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-300 sm:mx-7">{error}</div>}

@@ -1,4 +1,5 @@
 "use client";
+import { useStoredValue } from "@/lib/client-state";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -66,7 +67,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("ALL");
   const [loading, setLoading] = useState(true);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const isLoggedIn = Boolean(useStoredValue("raven_token"));
 
   useEffect(() => {
     const initTheme = async () => {
@@ -77,9 +78,7 @@ export default function Home() {
     };
     void initTheme();
 
-    // Check if user is logged in
-    const token = localStorage.getItem("raven_token");
-    setIsLoggedIn(!!token);
+
   }, []);
 
   useEffect(() => {
@@ -147,7 +146,7 @@ export default function Home() {
           {isLoggedIn ? (
             <>
               <Link href="/account" style={{ display: "block", marginTop: 8, textAlign: "center", background: colors.text, color: theme === "dark" ? "#0b0a12" : "white", borderRadius: 8, padding: 10, fontSize: 11, fontWeight: 900 }}>Account →</Link>
-              <button onClick={() => { localStorage.removeItem("raven_token"); setIsLoggedIn(false); window.location.href = "/"; }} style={{ width: "100%", marginTop: 8, border: `1px solid ${colors.border}`, background: colors.panel, color: colors.muted, borderRadius: 8, padding: 10, fontSize: 11, fontWeight: 700, cursor: "pointer" }}>Logout</button>
+              <button onClick={() => { localStorage.removeItem("raven_token"); window.location.href = "/"; }} style={{ width: "100%", marginTop: 8, border: `1px solid ${colors.border}`, background: colors.panel, color: colors.muted, borderRadius: 8, padding: 10, fontSize: 11, fontWeight: 700, cursor: "pointer" }}>Logout</button>
             </>
           ) : (
             <>

@@ -23,6 +23,9 @@ async function verifyReceipt(r:Receipt){
 const labels:Record<string,string>={REGISTRATION_OPEN:"Registration open",AWAITING_SNAPSHOT:"Awaiting snapshot",SNAPSHOT_FROZEN:"Snapshot frozen",FREEZE_WINDOW_MISSED:"Freeze window missed",UNAVAILABLE:"Campaign unavailable",SETTLED:"Internal settlement recorded",EXPIRED_NO_SNAPSHOT:"Expired · snapshot deadline missed"};
 export default function PublicDrawReceipt(){
   const {id}=useParams<{id:string}>();
+  return <ReceiptView key={id} id={id} />;
+}
+function ReceiptView({id}:{id:string}){
   const {theme}=useTheme();
   const light=theme==="light";
   const panel=light?"border-slate-200 bg-white":"border-white/10 bg-[#111118]";
@@ -35,7 +38,7 @@ export default function PublicDrawReceipt(){
       catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:"Unable to load receipt.");}
       finally{if(!controller.signal.aborted)setLoading(false);}
     }
-    setData(null);setCheck("");setLoading(true);void load();
+    void load();
     return()=>controller.abort();
   },[id]);
   async function verify(){if(!data)return;try{setCheck(await verifyReceipt(data)?"Local hash check passed. This does not verify beacon signatures, external publication time, or eligibility.":"Receipt failed local consistency checks.");}catch{setCheck("Local verification unavailable in this browser.");}}

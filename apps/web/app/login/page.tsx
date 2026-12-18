@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import RavenLogo from "@/components/RavenLogo";
@@ -15,14 +15,9 @@ async function readResponse(response: Response) {
 function LoginForm() {
   const params = useSearchParams();
   const next = params.get("next") || "/dashboard";
-  const [error, setError] = useState("");
+  const [loginError, setError] = useState<string | null>(null);
+  const error = loginError ?? (params.get("status") === "error" ? params.get("message") : "");
   const [oauthLoading, setOauthLoading] = useState<"x" | "discord" | null>(null);
-
-  useEffect(() => {
-    const message = params.get("message");
-    const status = params.get("status");
-    if (status === "error" && message) setError(message);
-  }, [params]);
 
   async function oauthLogin(provider: "x" | "discord") {
     setError("");

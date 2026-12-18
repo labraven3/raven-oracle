@@ -1,4 +1,5 @@
 "use client";
+import { scheduleRequest } from "@/lib/client-state";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { API_BASE_URL } from "@/lib/api-config";
@@ -42,7 +43,7 @@ export default function ShortLinksPage() {
     finally { setLoading(false); }
   }
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => scheduleRequest(() => load()), []);
 
   async function createLink(event: FormEvent) {
     event.preventDefault();

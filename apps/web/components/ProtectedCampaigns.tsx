@@ -1,4 +1,5 @@
 "use client";
+import { useClock } from "@/lib/client-state";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { API_BASE_URL } from "@/lib/api-config";
@@ -20,6 +21,10 @@ async function api<T>(suffix: string, options: RequestInit = {}): Promise<T> {
   return data.data as T;
 }
 export default function ProtectedCampaigns({ id }: { id?: string }) {
+  return <CampaignList key={id ?? "all"} id={id} />;
+}
+function CampaignList({ id }: { id?: string }) {
+  const now = useClock();
   const { theme } = useTheme();
   const light = theme === "light";
   const panel = light ? "ui-editorial-panel" : "ui-editorial-panel";
@@ -31,7 +36,6 @@ export default function ProtectedCampaigns({ id }: { id?: string }) {
   const [message,setMessage] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true); setRows([]); setError(""); setMessage("");
     const load = id ? api<Campaign>("/" + id,{signal:controller.signal}).then(row=>[row]) : api<Campaign[]>("",{signal:controller.signal});
     load.then(result=>{if(!controller.signal.aborted)setRows(result);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return ()=>controller.abort();
@@ -104,7 +108,7 @@ export default function ProtectedCampaigns({ id }: { id?: string }) {
     {error&&<p role="alert" className="mt-5 ui-preview-notice border p-4 text-sm">{error} <Link href="/login" className="underline">Sign in</Link></p>}
     {message&&<p role="status" className="mt-5 rounded-xl border border-emerald-500/30 p-4 text-sm">{message}</p>}
     <div className={`mt-7 grid gap-4 ${id?"":"sm:grid-cols-2"}`}>{loading?<p>Loading campaigns…</p>:rows.length===0?<p className={`rounded-none border p-6 ${panel}`}>No available campaigns.</p>:rows.map(c=>{
-      const open=c.status==="OPEN"&&Date.now()>=new Date(c.opensAt).getTime()&&Date.now()<new Date(c.closesAt).getTime();
+      const open=c.status==="OPEN"&&now>=new Date(c.opensAt).getTime()&&now<new Date(c.closesAt).getTime();
       return <article key={c.id} className={`rounded-none border p-6 ${panel}`}><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{c.agreement.workspace.project.name}</h2><p className={`mt-1 text-sm ${muted}`}>{c.agreement.communityName}</p></div><span className="text-xs font-semibold text-violet-500">{c.status==="SETTLED"?"Internally settled":open?"Registration open":"Registration closed"}</span></div>
       <div className="mt-5 grid grid-cols-2 gap-3">{[{name:"GTD",value:c.agreement.gtd},{name:"FCFS",value:c.agreement.fcfs}].map(t=><div key={t.name} className="rounded-xl border border-current/10 p-4"><p className={`text-xs ${muted}`}>{t.name} reserved</p><p className="mt-2 text-3xl font-semibold">{t.value}</p></div>)}</div>
       <p className={`mt-4 text-sm ${muted}`}>{c._count.entries} registrations · Closes {new Date(c.closesAt).toLocaleString()}</p>
