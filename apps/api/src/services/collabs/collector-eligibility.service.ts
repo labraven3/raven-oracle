@@ -6,7 +6,7 @@ import {
   hashCollectorEligibilityConfig,
   parseCollectorEligibilityConfig,
 } from "./collector-eligibility-policy.js";
-import { CollabError } from "./workspace.service.js";
+import { CollabError, lockProject, membership } from "./workspace.service.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -22,38 +22,24 @@ async function campaignContext(tx: Tx, campaignId: string) {
       collectorEligibilityPolicy: true,
     },
   });
-  if (!campaign) throw new CollabError(404, "Protected campaign not found");
+  if (!campaign) throw new CollabError(404, "CAMPAIGN_NOT_FOUND");
   return campaign;
 }
 
-async function requireMembership(
-  tx: Tx,
-  projectId: string,
-  userId: string,
-  roles?: readonly string[],
+function present(
+  policy: {
+    id: string;
+    campaignId: string;
+    enabled: boolean;
+    allocationMode: string;
+    policyVersion: string;
+    policy: unknown;
+    policyHash: string;
+    lockedAt: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+  } | null,
 ) {
-  const member = await tx.collabProjectMember.findUnique({
-    where: { projectId_userId: { projectId, userId } },
-    select: { role: true },
-  });
-  if (!member || (roles && !roles.includes(member.role))) {
-    throw new CollabError(403, "You do not have access to this campaign");
-  }
-  return member;
-}
-
-function present(policy: {
-  id: string;
-  campaignId: string;
-  enabled: boolean;
-  allocationMode: string;
-  policyVersion: string;
-  policy: unknown;
-  policyHash: string;
-  lockedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
-} | null) {
   if (!policy) return null;
   return {
     ...policy,
@@ -67,7 +53,7 @@ export async function getCollectorEligibilityPolicy(
 ) {
   return prisma.$transaction(async (tx) => {
     const campaign = await campaignContext(tx, campaignId);
-    await requireMembership(tx, campaign.agreement.projectId, userId);
+    await membership(tx, campaign.agreement.projectId, userId);
     return present(campaign.collectorEligibilityPolicy);
   });
 }
@@ -80,22 +66,19 @@ export async function upsertCollectorEligibilityPolicy(
   const config = parseCollectorEligibilityConfig(input);
   const policyHash = hashCollectorEligibilityConfig(config);
   return prisma.$transaction(async (tx) => {
+    const initial = await campaignContext(tx, campaignId);
+    await lockProject(tx, initial.agreement.projectId);
     await tx.$queryRaw`SELECT id FROM "ProtectedCollabCampaign" WHERE id = ${campaignId}::uuid FOR UPDATE`;
     const campaign = await campaignContext(tx, campaignId);
-    await requireMembership(tx, campaign.agreement.projectId, userId, [
-      "FOUNDER",
-    ]);
+    await membership(tx, campaign.agreement.projectId, userId, ["FOUNDER"]);
     const existing = campaign.collectorEligibilityPolicy;
     try {
       assertCollectorEligibilityPolicyMutable({
         lockedAt: existing?.lockedAt ?? null,
         campaignOpensAt: campaign.opensAt,
       });
-    } catch (error) {
-      throw new CollabError(
-        409,
-        error instanceof Error ? error.message : "Policy is immutable",
-      );
+    } catch {
+      throw new CollabError(409, "COLLECTOR_POLICY_IMMUTABLE");
     }
     const policy = await tx.collectorEligibilityPolicy.upsert({
       where: { campaignId },
@@ -150,15 +133,13 @@ export async function lockCollectorEligibilityPolicy(
   campaignId: string,
 ) {
   return prisma.$transaction(async (tx) => {
+    const initial = await campaignContext(tx, campaignId);
+    await lockProject(tx, initial.agreement.projectId);
     await tx.$queryRaw`SELECT id FROM "ProtectedCollabCampaign" WHERE id = ${campaignId}::uuid FOR UPDATE`;
     const campaign = await campaignContext(tx, campaignId);
-    await requireMembership(tx, campaign.agreement.projectId, userId, [
-      "FOUNDER",
-    ]);
+    await membership(tx, campaign.agreement.projectId, userId, ["FOUNDER"]);
     const existing = campaign.collectorEligibilityPolicy;
-    if (!existing) {
-      throw new CollabError(404, "Collector eligibility policy not found");
-    }
+    if (!existing) throw new CollabError(404, "COLLECTOR_POLICY_NOT_FOUND");
     if (existing.lockedAt) return present(existing);
     const policy = await tx.collectorEligibilityPolicy.update({
       where: { id: existing.id },
@@ -171,7 +152,10 @@ export async function lockCollectorEligibilityPolicy(
         entityType: "CollectorEligibilityPolicy",
         entityId: policy.id,
         summary: "Collector eligibility policy locked",
-        after: { policyHash: policy.policyHash, lockedAt: policy.lockedAt },
+        after: {
+          policyHash: policy.policyHash,
+          lockedAt: policy.lockedAt?.toISOString() ?? null,
+        },
         metadata: { campaignId },
       },
     });
