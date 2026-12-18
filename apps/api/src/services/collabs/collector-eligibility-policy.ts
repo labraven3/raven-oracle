@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
-import type { CollectorEligibilityPolicy } from "../../lib/collector-eligibility.js";
+import {
+  COLLECTOR_POLICY_VERSION,
+  type CollectorPolicy,
+} from "../../lib/collector-eligibility.js";
 
 export const COLLECTOR_ALLOCATION_MODES = [
   "DIRECT_COLLECTOR",
@@ -13,18 +16,17 @@ export type CollectorAllocationMode =
 export interface CollectorEligibilityConfig {
   enabled: boolean;
   allocationMode: CollectorAllocationMode;
-  policy: CollectorEligibilityPolicy;
+  policyVersion: typeof COLLECTOR_POLICY_VERSION;
+  policy: CollectorPolicy;
 }
 
-const CONFIG_KEYS = new Set(["enabled", "allocationMode", "policy"]);
-const POLICY_KEYS = new Set([
-  "version",
-  "minAccountAgeDays",
-  "requireVerifiedEmail",
-  "requireWalletProof",
-  "maxEntriesPerWallet",
-  "reviewWhenEvidenceUnavailable",
+const CONFIG_KEYS = new Set([
+  "enabled",
+  "allocationMode",
+  "policyVersion",
+  "policy",
 ]);
+const POLICY_KEYS = new Set(["requireHumanityProof"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -42,26 +44,6 @@ function rejectUnknownKeys(
   }
 }
 
-function requireBoolean(value: unknown, label: string): boolean {
-  if (typeof value !== "boolean") throw new Error(`${label} must be a boolean`);
-  return value;
-}
-
-function requireInteger(
-  value: unknown,
-  label: string,
-  minimum: number,
-): number {
-  if (
-    typeof value !== "number" ||
-    !Number.isInteger(value) ||
-    value < minimum
-  ) {
-    throw new Error(`${label} must be an integer >= ${minimum}`);
-  }
-  return value;
-}
-
 export function parseCollectorEligibilityConfig(
   input: unknown,
 ): CollectorEligibilityConfig {
@@ -69,7 +51,9 @@ export function parseCollectorEligibilityConfig(
     throw new Error("collector eligibility config must be an object");
   }
   rejectUnknownKeys(input, CONFIG_KEYS, "collector eligibility config");
-  const enabled = requireBoolean(input.enabled, "enabled");
+  if (typeof input.enabled !== "boolean") {
+    throw new Error("enabled must be a boolean");
+  }
   if (
     typeof input.allocationMode !== "string" ||
     !(COLLECTOR_ALLOCATION_MODES as readonly string[]).includes(
@@ -80,40 +64,19 @@ export function parseCollectorEligibilityConfig(
       `allocationMode must be one of: ${COLLECTOR_ALLOCATION_MODES.join(", ")}`,
     );
   }
+  if (input.policyVersion !== COLLECTOR_POLICY_VERSION) {
+    throw new Error(`policyVersion must be ${COLLECTOR_POLICY_VERSION}`);
+  }
   if (!isRecord(input.policy)) throw new Error("policy must be an object");
   rejectUnknownKeys(input.policy, POLICY_KEYS, "collector eligibility policy");
-  const version = input.policy.version;
-  if (typeof version !== "string" || version.trim() === "") {
-    throw new Error("policy.version must be a non-empty string");
+  if (typeof input.policy.requireHumanityProof !== "boolean") {
+    throw new Error("policy.requireHumanityProof must be a boolean");
   }
   return {
-    enabled,
+    enabled: input.enabled,
     allocationMode: input.allocationMode as CollectorAllocationMode,
-    policy: {
-      version: version.trim(),
-      minAccountAgeDays: requireInteger(
-        input.policy.minAccountAgeDays,
-        "policy.minAccountAgeDays",
-        0,
-      ),
-      requireVerifiedEmail: requireBoolean(
-        input.policy.requireVerifiedEmail,
-        "policy.requireVerifiedEmail",
-      ),
-      requireWalletProof: requireBoolean(
-        input.policy.requireWalletProof,
-        "policy.requireWalletProof",
-      ),
-      maxEntriesPerWallet: requireInteger(
-        input.policy.maxEntriesPerWallet,
-        "policy.maxEntriesPerWallet",
-        1,
-      ),
-      reviewWhenEvidenceUnavailable: requireBoolean(
-        input.policy.reviewWhenEvidenceUnavailable,
-        "policy.reviewWhenEvidenceUnavailable",
-      ),
-    },
+    policyVersion: COLLECTOR_POLICY_VERSION,
+    policy: { requireHumanityProof: input.policy.requireHumanityProof },
   };
 }
 
