@@ -717,7 +717,8 @@ model ProtectedCollabCampaign {
   status ProtectedCollabStatus @default(OPEN)
   createdAt DateTime @default(now())
   agreement CollabAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
-  entries ProtectedCollabEntry[]
+entries ProtectedCollabEntry[]
+  collectorEligibilityPolicy CollectorEligibilityPolicy?
   drawSnapshot ProtectedDrawSnapshot?
   drawEvidence ProtectedDrawEvidence?
   settlement ProtectedCollabSettlement?
@@ -888,4 +889,26 @@ model ProtectedCampaignRecovery {
 model CollabAiDraftQuota {
   day String @id
   count Int @default(0)
+}
+
+enum CollectorAllocationMode {
+  DIRECT_COLLECTOR
+  PROTECTED_COMMUNITY
+  HYBRID
+}
+
+model CollectorEligibilityPolicy {
+  id String @id @default(uuid()) @db.Uuid
+  campaignId String @unique @db.Uuid
+  enabled Boolean @default(false)
+  allocationMode CollectorAllocationMode @default(PROTECTED_COMMUNITY)
+  policyVersion String
+  policy Json
+  policyHash String
+  lockedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  campaign ProtectedCollabCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@index([enabled, lockedAt])
 }
