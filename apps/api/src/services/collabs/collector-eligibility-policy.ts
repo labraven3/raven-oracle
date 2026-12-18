@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { CollectorEligibilityPolicy } from "../../lib/collector-eligibility";
+import type { CollectorEligibilityPolicy } from "../../lib/collector-eligibility.js";
 
 export const COLLECTOR_ALLOCATION_MODES = [
   "DIRECT_COLLECTOR",
