@@ -215,6 +215,7 @@ model User {
   verifiedCollabCommunities CollabCommunity[] @relation("CollabRepresentative")
   collabAcceptances CollabAcceptance[]
   protectedCollabEntries ProtectedCollabEntry[]
+  collectorAppealsReviewed CollectorAppeal[]
   @@index([status])
   @@index([createdAt])
 }
@@ -717,7 +718,7 @@ model ProtectedCollabCampaign {
   status ProtectedCollabStatus @default(OPEN)
   createdAt DateTime @default(now())
   agreement CollabAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
-entries ProtectedCollabEntry[]
+  entries ProtectedCollabEntry[]
   collectorEligibilityPolicy CollectorEligibilityPolicy?
   drawSnapshot ProtectedDrawSnapshot?
   drawEvidence ProtectedDrawEvidence?
@@ -735,6 +736,8 @@ model ProtectedCollabEntry {
   createdAt DateTime @default(now())
   campaign ProtectedCollabCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  collectorAssessments CollectorAssessment[]
+  collectorAppeal CollectorAppeal?
   walletChallenges ProtectedWalletChallenge[]
   walletProof ProtectedWalletProof?
   award ProtectedCollabAward?
@@ -911,4 +914,45 @@ model CollectorEligibilityPolicy {
   campaign ProtectedCollabCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
 
   @@index([enabled, lockedAt])
+}
+
+enum CollectorDecisionStatus {
+  ELIGIBLE
+  PENDING_REVIEW
+  INELIGIBLE
+}
+
+model CollectorAssessment {
+  id String @id @default(uuid()) @db.Uuid
+  entryId String @db.Uuid
+  campaignId String @db.Uuid
+  policyVersion String
+  policyHash String
+  status CollectorDecisionStatus
+  reasons Json
+  evidence Json
+  observedAt DateTime
+  expiresAt DateTime
+  entry ProtectedCollabEntry @relation(fields: [entryId, campaignId], references: [id, campaignId], onDelete: Restrict)
+  initialAppeal CollectorAppeal? @relation("CollectorAppealInitial")
+  resolvedAppeal CollectorAppeal? @relation("CollectorAppealResolution")
+  @@index([entryId, observedAt])
+}
+
+model CollectorAppeal {
+  entryId String @id @db.Uuid
+  campaignId String @db.Uuid
+  initialAssessmentId String @unique @db.Uuid
+  reason String
+  createdAt DateTime @default(now())
+  resolutionAssessmentId String? @unique @db.Uuid
+  reviewedById String? @db.Uuid
+  reviewReason String?
+  resolvedAt DateTime?
+  entry ProtectedCollabEntry @relation(fields: [entryId, campaignId], references: [id, campaignId], onDelete: Restrict)
+  initialAssessment CollectorAssessment @relation("CollectorAppealInitial", fields: [initialAssessmentId], references: [id], onDelete: Restrict)
+  resolutionAssessment CollectorAssessment? @relation("CollectorAppealResolution", fields: [resolutionAssessmentId], references: [id], onDelete: Restrict)
+  reviewedBy User? @relation(fields: [reviewedById], references: [id], onDelete: Restrict)
+  @@unique([entryId, campaignId])
+  @@index([campaignId, resolvedAt, createdAt])
 }

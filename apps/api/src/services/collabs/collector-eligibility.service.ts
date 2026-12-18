@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma.js";
 import {
   assertCollectorEligibilityPolicyMutable,
   collectorEligibilityEnforcementActive,
+  collectorEligibilityPolicyReady,
   hashCollectorEligibilityConfig,
   parseCollectorEligibilityConfig,
 } from "./collector-eligibility-policy.js";
@@ -43,6 +44,7 @@ function present(
   if (!policy) return null;
   return {
     ...policy,
+    policyReady: collectorEligibilityPolicyReady(policy),
     enforcementActive: collectorEligibilityEnforcementActive(policy),
   };
 }
@@ -52,6 +54,8 @@ export async function getCollectorEligibilityPolicy(
   campaignId: string,
 ) {
   return prisma.$transaction(async (tx) => {
+    const initial = await campaignContext(tx, campaignId);
+    await lockProject(tx, initial.agreement.projectId);
     const campaign = await campaignContext(tx, campaignId);
     await membership(tx, campaign.agreement.projectId, userId, ["FOUNDER", "CM", "AUDITOR"]);
     return present(campaign.collectorEligibilityPolicy);
@@ -63,7 +67,9 @@ export async function upsertCollectorEligibilityPolicy(
   campaignId: string,
   input: unknown,
 ) {
-  const config = parseCollectorEligibilityConfig(input);
+  let config;
+  try { config = parseCollectorEligibilityConfig(input); }
+  catch { throw new CollabError(400, "INVALID_COLLECTOR_POLICY"); }
   const policyHash = hashCollectorEligibilityConfig(config);
   return prisma.$transaction(async (tx) => {
     const initial = await campaignContext(tx, campaignId);
@@ -72,6 +78,7 @@ export async function upsertCollectorEligibilityPolicy(
     const campaign = await campaignContext(tx, campaignId);
     await membership(tx, campaign.agreement.projectId, userId, ["FOUNDER"]);
     const existing = campaign.collectorEligibilityPolicy;
+    if (campaign.status !== "OPEN") throw new CollabError(409, "COLLECTOR_POLICY_IMMUTABLE");
     try {
       assertCollectorEligibilityPolicyMutable({
         lockedAt: existing?.lockedAt ?? null,
@@ -143,6 +150,7 @@ export async function lockCollectorEligibilityPolicy(
     const existing = campaign.collectorEligibilityPolicy;
     if (!existing) throw new CollabError(404, "COLLECTOR_POLICY_NOT_FOUND");
     if (existing.lockedAt) return present(existing);
+    if (campaign.status !== "OPEN" || new Date() >= campaign.opensAt) throw new CollabError(409, "COLLECTOR_POLICY_IMMUTABLE");
     const policy = await tx.collectorEligibilityPolicy.update({
       where: { id: existing.id },
       data: { lockedAt: new Date() },

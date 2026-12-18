@@ -102,9 +102,9 @@ test("protected campaign transaction, partner approval, registration and rollbac
       assert.ok(path.startsWith("https://discord.com/api/v10/guilds/"+guildId+"/members/"));
       return Response.json({user:{id:discordId,bot:false},joined_at:new Date(Date.now()-8*86400000).toISOString(),pending:false});
     };
-    const entry=await registerProtectedInterest(campaign.id,participant.id);
-    const again=await registerProtectedInterest(campaign.id,participant.id);
+    const [entry,again]=await Promise.all([registerProtectedInterest(campaign.id,participant.id),registerProtectedInterest(campaign.id,participant.id)]);
     assert.equal(entry.id,again.id);
+    assert.equal(await prisma.protectedCollabEntry.count({where:{campaignId:campaign.id,userId:participant.id}}),1);
     await assert.rejects(registerProtectedInterest(campaign.id,cm.id),/PROJECT_OR_PARTNER_INELIGIBLE/);
     await assert.rejects(registerProtectedInterest(campaign.id,partner.id),/PROJECT_OR_PARTNER_INELIGIBLE/);
     await assert.rejects(registerProtectedInterest(campaign.id,outsider.id),/ONE_LINKED_DISCORD_ACCOUNT_REQUIRED/);
@@ -128,6 +128,58 @@ test("protected campaign transaction, partner approval, registration and rollbac
     const second=await issueWalletChallenge(campaign.id,outsider.id,address);
     const secondSignature=sign(null,Buffer.from(second.message),privateKey).toString("hex");
     await assert.rejects(confirmWalletProof(campaign.id,outsider.id,second.id,secondSignature),/WALLET_ALREADY_ENTERED/);
+
+    // Slice 3: advisory evidence; a legacy campaign is unaffected. The
+    // opt-in row here is a disposable fixture: reservation currently opens
+    // immediately, so no real pre-opening configuration interval exists yet.
+    const {getMyCollectorEvidence,refreshMyCollectorEvidence,submitCollectorAppeal,listCollectorAppeals,resolveCollectorAppeal}=await import("./collector-evidence.service.js");
+    const {hashCollectorEligibilityConfig,parseCollectorEligibilityConfig}=await import("./collector-eligibility-policy.js");
+    await assert.rejects(getMyCollectorEvidence(campaign.id,participant.id),/COLLECTOR_POLICY_NOT_CONFIGURED/);
+    const config=parseCollectorEligibilityConfig({enabled:true,allocationMode:"PROTECTED_COMMUNITY",policyVersion:"collector-eligibility-v1",policy:{requireHumanityProof:true}});
+    await prisma.collectorEligibilityPolicy.create({data:{campaignId:campaign.id,...config,policyHash:hashCollectorEligibilityConfig(config),lockedAt:campaign.opensAt}});
+    const {getCollectorEligibilityPolicy,upsertCollectorEligibilityPolicy}=await import("./collector-eligibility.service.js");
+    assert.equal((await getCollectorEligibilityPolicy(founder.id,campaign.id))?.enforcementActive,false);
+    await assert.rejects(getCollectorEligibilityPolicy(participant.id,campaign.id),/COLLAB_FORBIDDEN/);
+    await assert.rejects(upsertCollectorEligibilityPolicy(cm.id,campaign.id,config),/COLLAB_FORBIDDEN/);
+    await assert.rejects(upsertCollectorEligibilityPolicy(founder.id,campaign.id,config),/COLLECTOR_POLICY_IMMUTABLE/);
+    await assert.rejects(getMyCollectorEvidence(campaign.id,cm.id),/REGISTER_FIRST/);
+    const current=await getMyCollectorEvidence(campaign.id,participant.id);
+    assert.equal(current.evidence.walletOwnership.state,"verified");
+    assert.equal(current.evidence.duplicateEntry.state,"no_confirmed_abuse");
+    assert.equal(current.evidence.humanity.state,"unavailable");
+    assert.equal(current.evidence.automationAbuse.state,"unavailable");
+    assert.equal(current.decision.status,"pending_review");
+    assert.equal(current.enforcementActive,false);
+    assert.equal((await getMyCollectorEvidence(campaign.id,outsider.id)).evidence.walletOwnership.state,"missing");
+    for(const secret of [signature,address,challenge.message])assert.ok(!JSON.stringify(current).includes(secret));
+    const saved=await refreshMyCollectorEvidence(campaign.id,participant.id);
+    assert.ok(saved.assessmentId);
+    await assert.rejects(refreshMyCollectorEvidence(campaign.id,participant.id),/COLLECTOR_REFRESH_TOO_SOON/);
+    await assert.rejects(prisma.collectorAssessment.update({where:{id:saved.assessmentId},data:{status:"ELIGIBLE"}}));
+    await assert.rejects(submitCollectorAppeal(campaign.id,participant.id,{reason:"Please review my wallet",humanity:"verified"}));
+    const appealResults=await Promise.allSettled([
+      submitCollectorAppeal(campaign.id,participant.id,{reason:"Please review my wallet"}),
+      submitCollectorAppeal(campaign.id,participant.id,{reason:"Please review my wallet"}),
+    ]);
+    assert.equal(appealResults.filter(r=>r.status==="fulfilled").length,1);
+    assert.equal(appealResults.filter(r=>r.status==="rejected"&&String(r.reason).includes("COLLECTOR_APPEAL_ALREADY_SUBMITTED")).length,1);
+    const independent=await prisma.user.create({data:{status:"ACTIVE",role:"ADMIN",isAdminApproved:true}});
+    await assert.rejects(listCollectorAppeals(campaign.id,admin.id),/COLLECTOR_REVIEWER_REQUIRED/);
+    await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,founder.id,{reason:"Not a reviewer"}),/COLLECTOR_REVIEWER_REQUIRED/);
+    await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,cm.id,{reason:"Not a reviewer"}),/COLLECTOR_REVIEWER_REQUIRED/);
+    await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,outsider.id,{reason:"Not a reviewer"}),/COLLECTOR_REVIEWER_REQUIRED/);
+    assert.equal((await listCollectorAppeals(campaign.id,independent.id)).appeals.length,1);
+    await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,independent.id,{reason:"Forced approval",status:"eligible"}));
+    await assert.rejects(resolveCollectorAppeal(campaign.id,randomUUID(),independent.id,{reason:"Check wrong entry"}),/COLLECTOR_APPEAL_NOT_FOUND/);
+    const reviewed=await resolveCollectorAppeal(campaign.id,entry.id,independent.id,{reason:"Rechecked available evidence; provider unavailable"});
+    assert.equal(reviewed.decision.status,"pending_review");
+    assert.ok(reviewed.appeal?.resolvedAt);
+    await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,independent.id,{reason:"Second review attempt"}),/COLLECTOR_APPEAL_ALREADY_REVIEWED/);
+    assert.equal((await listCollectorAppeals(campaign.id,independent.id)).appeals.length,0);
+    assert.equal(await prisma.auditLog.count({where:{entityType:"CollectorAppeal",entityId:entry.id}}),2);
+    assert.equal(await prisma.collectorAssessment.count({where:{entryId:entry.id}}),3);
+    assert.ok(await prisma.auditLog.findFirst({where:{entityType:"CollectorAppeal",entityId:entry.id,actorUserId:independent.id}}));
+    await assert.rejects(prisma.collectorAppeal.update({where:{entryId:entry.id},data:{reviewReason:"rewrite history"}}));
     await assert.rejects(prisma.protectedWalletProof.update({where:{entryId:entry.id},data:{signature:"ff".repeat(64)}}));
     await assert.rejects(prisma.protectedCollabEntry.update({where:{id:entry.id},data:{guildJoinedAt:new Date(0)}}));
     await assert.rejects(freezeProtectedSnapshot(campaign.id),/FREEZE_WINDOW_MISSED/);
@@ -195,11 +247,16 @@ test("protected campaign transaction, partner approval, registration and rollbac
     assert.equal(evmChallenge.address,evmWallet.address.toLowerCase());
     assert.ok(evmChallenge.message.includes("Mint chain: eip155:8453"));
     const evmSignature=await evmWallet.signMessage(evmChallenge.message);
-    const evmProof=await confirmWalletProof(evmCampaign.id,participant.id,evmChallenge.id,evmSignature);
-    assert.equal(evmProof.address,evmWallet.address.toLowerCase());
     await registerProtectedInterest(evmCampaign.id,outsider.id);
     const evmDuplicate=await issueWalletChallenge(evmCampaign.id,outsider.id,evmWallet.address.toLowerCase());
-    await assert.rejects(confirmWalletProof(evmCampaign.id,outsider.id,evmDuplicate.id,await evmWallet.signMessage(evmDuplicate.message)),/WALLET_ALREADY_ENTERED/);
+    const duplicateSignature=await evmWallet.signMessage(evmDuplicate.message);
+    const walletRace=await Promise.allSettled([
+      confirmWalletProof(evmCampaign.id,participant.id,evmChallenge.id,evmSignature),
+      confirmWalletProof(evmCampaign.id,outsider.id,evmDuplicate.id,duplicateSignature),
+    ]);
+    assert.equal(walletRace.filter(r=>r.status==="fulfilled").length,1);
+    assert.equal(walletRace.filter(r=>r.status==="rejected"&&String(r.reason).includes("WALLET_ALREADY_ENTERED")).length,1);
+    assert.equal(await prisma.protectedWalletProof.count({where:{campaignId:evmCampaign.id,address:evmWallet.address.toLowerCase()}}),1);
     await decide(project.id,bound.id,founder.id,"CANCEL");
     await assert.rejects(publishOffer(project.id,cm.id,20,30),/COLLAB_FORBIDDEN/);
     const offer=await publishOffer(project.id,founder.id,20,30);

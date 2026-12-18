@@ -4,6 +4,7 @@ import { COLLECTOR_POLICY_VERSION } from "../../lib/collector-eligibility.js";
 import {
   assertCollectorEligibilityPolicyMutable,
   collectorEligibilityEnforcementActive,
+  collectorEligibilityPolicyReady,
   hashCollectorEligibilityConfig,
   parseCollectorEligibilityConfig,
 } from "./collector-eligibility-policy.js";
@@ -73,14 +74,15 @@ describe("collector eligibility campaign policy", () => {
     );
   });
 
-  it("only enforces when enabled and locked", () => {
+  it("reports ready only when enabled and locked; enforcement remains off", () => {
     assert.equal(
-      collectorEligibilityEnforcementActive({ enabled: true, lockedAt: null }),
+      collectorEligibilityPolicyReady({ enabled: true, lockedAt: null }),
       false,
     );
     assert.equal(
-      collectorEligibilityEnforcementActive({ enabled: true, lockedAt: new Date() }),
+      collectorEligibilityPolicyReady({ enabled: true, lockedAt: new Date() }),
       true,
     );
+    assert.equal(collectorEligibilityEnforcementActive({ enabled: true, lockedAt: new Date() }), false);
   });
 });

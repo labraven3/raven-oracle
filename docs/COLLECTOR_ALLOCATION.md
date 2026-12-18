@@ -29,3 +29,58 @@ npx tsx --test scripts/collector-eligibility.test.ts
 
 ## Release blockers
 No real humanity provider or wallet analytics integration is selected by this PR. No automatic wallet scoring, live UI, migration, campaign execution, or staging deployment is claimed. Before any live use, verify provider terms, chain coverage, data minimization, cost, evidence quality, false positives, and appeal handling.
+
+## Slice 3 — advisory evidence and appeals
+
+The new endpoints are available only through the existing authenticated collab router.
+For a configured, locked PROTECTED_COMMUNITY policy, participants can read their
+own current advisory evidence, refresh/persist an assessment (one refresh per
+30 seconds), and submit one appeal per entry before the campaign closes.
+An active, approved, independent platform ADMIN can list pending appeals and
+resolve an appeal by rechecking actual server evidence with a recorded rationale.
+A review can remain pending: it never grants eligibility or overrides evidence.
+Project members, insiders, partner representatives and self-reviewers cannot review.
+The assessment history is immutable; the appeal permits a single audited resolution.
+No public receipts expose the evidence, applicant text, wallet signature or reviewer identity.
+
+Routes (relative to /api/collabs):
+- GET /campaigns/:campaignId/collector-policy
+- PUT /campaigns/:campaignId/collector-policy
+- POST /campaigns/:campaignId/collector-policy/lock
+- GET /campaigns/:campaignId/collector-evidence
+- POST /campaigns/:campaignId/collector-evidence/refresh (empty body)
+- POST /campaigns/:campaignId/collector-appeal (reason only)
+
+Admin routes (relative to /api/admin/collabs):
+- GET /campaigns/:campaignId/collector-appeals
+- POST /campaigns/:campaignId/collector-appeals/:entryId/review (reason only)
+
+Evidence uses existing Solana and EVM signed challenge verification (including
+the original binding, signer, timing and scope); existing unique participant,
+Discord, wallet and project-award constraints remain the authority. Fresh
+assessments expire in five minutes or when the campaign closes, whichever comes
+first. This is distinct from the five-minute original challenge expiry: a
+signature accepted on time remains bound to that campaign. The current API
+recomputes its advisory result rather than trusting historical assessments.
+External humanity and automation checks are explicitly unavailable; without a
+configured verifier, no participant receives an automatic eligible result.
+Wallet history interfaces are informational only. Do not treat trading as abuse.
+
+**Release blockers:** reservation currently creates campaigns with opensAt equal
+to the reservation time. Consequently strict pre-opening policy setup cannot
+be reached for ordinary campaigns yet. The integration test seeds an opt-in
+policy in the disposable DB to verify the advisory path, not a production bypass.
+The next lifecycle slice must commit policy terms before opening, including
+the partner-accepted terms where applicable, and integrate policy/evidence
+commitments into the existing freeze/settlement protocol. Do not loosen policy
+immutability or introduce a parallel draw. Until then enforcementActive is
+always false, irrespective of enabled/locked configuration; no change to
+registration, wallet proof confirmation, snapshot eligibility or awards.
+Direct/hybrid campaigns remain unsupported by the current protected-community
+implementation.
+
+Collector CI now runs policy/evidence unit tests, Prisma validate/generate,
+full typecheck, migrations on disposable Postgres, existing protected-campaign
+integration (including simultaneous duplicate registration and wallet proof
+attempts, missing providers, appeals and audit immutability), draw regression
+tests, lint and build. No provider requests or real deployment are made.

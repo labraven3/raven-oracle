@@ -12,18 +12,41 @@ permissions:
 jobs:
   collector-eligibility:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: raven_oracle
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d raven_oracle"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/raven_oracle
+      NODE_ENV: test
+      JWT_SECRET: disposable-ci-test-secret-not-for-production-1234567890
+      DISCORD_BOT_TOKEN: mock-ci-token-never-use-outside-ci
+      RAVEN_COLLAB_TEST_DB: disposable-ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: npx tsx --test scripts/collector-eligibility.test.ts
       - run: npx tsx --test apps/api/src/services/collabs/collector-eligibility-policy.test.ts
+      - run: npx tsx --test apps/api/src/services/collabs/collector-evidence-policy.test.ts
       - run: npx prisma validate --schema prisma/schema.prisma
-        env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
-          
       - run: npx prisma generate --schema prisma/schema.prisma
       - run: npm run typecheck
+      - run: npx prisma migrate deploy
+      - run: npx tsx --test apps/api/src/services/collabs/protected-campaign.integration.test.ts
+      - run: npx tsx --test apps/api/src/services/collabs/wallet-draw-policy.test.ts apps/api/src/services/collabs/snapshot-policy.test.ts apps/api/src/services/collabs/settlement-policy.test.ts
+      - run: npm run lint
+      - run: npm run build

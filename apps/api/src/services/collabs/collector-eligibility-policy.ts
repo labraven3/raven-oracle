@@ -117,9 +117,15 @@ export function assertCollectorEligibilityPolicyMutable(input: {
   }
 }
 
-export function collectorEligibilityEnforcementActive(input: {
+export function collectorEligibilityPolicyReady(input: {
   enabled: boolean;
   lockedAt: Date | null;
 }): boolean {
   return input.enabled && input.lockedAt !== null;
+}
+
+// Explicit release gate: a configured/locked policy is not yet enforced in
+// the protected snapshot. Do not report it as active until integration ships.
+export function collectorEligibilityEnforcementActive(_input: { enabled: boolean; lockedAt: Date | null }): boolean {
+  return false;
 }
