@@ -24,6 +24,7 @@ import { inspectMintRoot } from "../services/collabs/mint-root.service.js";
 import { discoverCommunities,prepareCollabDraft } from "../services/collabs/intelligence.service.js";
 
 import { collabReadiness } from "../services/collabs/readiness.service.js";
+import { getCollectorEligibilityPolicy, upsertCollectorEligibilityPolicy, lockCollectorEligibilityPolicy } from "../services/collabs/collector-eligibility.service.js";
 
 const router = Router();
 const adminRouter = Router();
