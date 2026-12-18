@@ -111,17 +111,12 @@ immutable historical evidence. Database guards reject scheduled policy
 changes and post-freeze entry/proof/assessment/appeal writes. Serializable
 freeze detects concurrent scheduled writes via the campaign row.
 
-**Explicit release boundary:** the existing independent witness
-`scripts/collab-witness.mjs` and public receipt verifier
-`apps/web/app/collabs/proofs/[id]/page.tsx` recompute only the legacy receipt
-digest. They safely reject the new advisory receipt, so scheduled proposals and
-reservations and scheduled freeze are blocked by default. The backend preview
-flag COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED is non-production-only and
-incompatible with snapshot, evidence and settlement worker flags. It is used
-only for disposable integration/controlled local testing; no deployed preview
-configuration is changed. Do not bypass the witness or relax the frontend lint
-gate. A coordinated independently reviewed witness and public-verifier upgrade
-is a hard release blocker before any scheduled campaign can run live.
+**Release boundary.** The Slice 4 witness and browser originally supported
+only the legacy format. Slice 5 adds advisory verification in source. The
+default-off COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED flag remains restricted
+to non-production environments with snapshot, evidence and settlement workers
+disabled. No previously frozen advisory campaign may be promoted into a live
+draw by turning on those workers. No runtime configuration has been changed.
 
 Advisory mode is NOT eligibility enforcement.
 There is NO configured humanity or automation provider and no candidate is
@@ -137,6 +132,48 @@ live winners. No provider spend or deployment is authorized by this slice.
 CI includes schedule/commitment unit tests and disposable database tests for
 scheduled reservation, policy/partner binding, races, legacy behavior,
 missing evidence, tampering and frozen writes, in addition to full typecheck,
-build and prior protected draw/wallet/settlement tests. The pinned unchanged
-frontend lint baseline (53 errors, 60 warnings) remains a release blocker;
-no lint rules are disabled.
+build and prior protected draw/wallet/settlement tests. At the Slice 4 checkpoint the pinned frontend
+lint baseline was 53 errors and 60 warnings. Slice 5 resolves the errors in a
+separate commit. The 60 warnings remain documented. The same lint rules and
+CI guard still apply, and changing web files requires a successful full lint.
+
+## Slice 5 — verifying a frozen receipt
+
+The standalone observer in `scripts/collab-witness.mjs` uses only Node built-ins.
+It checks the queue against the public receipt, the ordered candidate list,
+wallet commitments, allocation counts, exact timestamps, pinned Quicknet
+parameters and its independent observation window. It writes one Ed25519
+record per campaign using exclusive file creation. A queue item and receipt
+with conflicting policy hashes, unknown versions or unexpected fields fail.
+
+The legacy hash input stays byte-for-byte unchanged. For an advisory snapshot
+append two elements to the existing receipt array before hashing its JSON:
+`"collector-advisory"` and the canonical JSON **string** of the flat v1
+commitment (keys in ascending lexicographic order). Never append null or a
+placeholder to legacy receipts. Advisory v1 accepts only the two supported
+protected-community policy hashes, an empty eligible list (no automation
+provider), and counts that account for every candidate. The cutoff is one
+millisecond before close. The public API replays frozen evidence and accepted
+terms without exposing assessment records or appeal text.
+
+At `/collabs/proofs/<campaignId>`, check the frozen hashes or verify a
+completed draw using a witness public key obtained outside Raven. The key
+is processed locally. The browser checks the Ed25519 record, signed time
+window, Quicknet round and BLS signature, derived randomness, original
+ranking, settlement counts, releases and award tiers. A receipt-supplied
+key alone cannot earn a trusted result. A hash-only match does not establish
+independent publication, applicant eligibility or completeness of registration.
+
+Private user, Discord and wallet matches cannot be independently established
+from the public commitments. The API rechecks the exact exclusions against
+chronologically earlier project awards before returning a settlement. The
+browser rejects inconsistent results and withholds full verification whenever
+even a mathematically consistent settlement depends on private exclusions.
+No eligibility filtering or dashboard functionality is activated.
+
+Collector CI uses disposable keys, the existing Quicknet round 42 vector,
+temporary exclusive witness records, disposable Postgres and the built browser
+page with intercepted fixture responses. Independent operator review, deployed
+version compatibility, trusted key distribution and a separately authorized
+staging rehearsal are still required before live use. No deployment is part of
+these tests.

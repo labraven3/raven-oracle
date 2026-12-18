@@ -119,8 +119,8 @@ export async function ensureIndependentPartner(tx: Tx, projectId: string, propos
 }
 
 export function collectorSchedulePreviewEnabled() {
-  // Existing independent witness and public proof verifier cannot verify the
-  // advisory extension yet. Never reserve such a campaign in live mode.
+  // Advisory receipt support alone does not authorize live campaigns.
+  // Keep the preview isolated from live workers and production.
   return env.COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED === "true" && env.NODE_ENV !== "production" && env.COLLAB_SNAPSHOT_ENABLED !== "true" && env.COLLAB_EVIDENCE_ENABLED !== "true" && env.COLLAB_SETTLEMENT_ENABLED !== "true";
 }
 type Proposal = { requestId: string; communityId: string; gtd: number; fcfs: number; collector?: unknown };

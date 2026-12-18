@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { Prisma } from "@prisma/client";
+import { assertPriorWinnerExclusions } from "./receipt-audit.service.js";
 import { prisma } from "../../lib/prisma.js";
 import { frozenCollectorCommitment } from "./collector-snapshot.service.js";
 import { CollabError,lockProject,lockCommunity,ensureIndependentPartner,collectorSchedulePreviewEnabled } from "./workspace.service.js";
@@ -56,17 +59,39 @@ export async function freezeProtectedSnapshot(campaignId:string){
 }
 export async function pendingWitnessReceipts(){
   const now=new Date();
-  return prisma.protectedDrawSnapshot.findMany({where:{beaconAt:{gte:new Date(now.getTime()+300000)},campaign:{status:"OPEN",agreement:{state:"RESERVED",community:{revokedAt:null},workspace:{project:{status:"APPROVED",deletedAt:null}}}}},select:{campaignId:true,receiptHash:true,beaconRound:true,beaconAt:true,frozenAt:true},orderBy:{beaconAt:"asc"},take:100});
+  const rows=await prisma.protectedDrawSnapshot.findMany({where:{...(collectorSchedulePreviewEnabled()?{}:{collectorCommitment:{equals:Prisma.DbNull}}),beaconAt:{gte:new Date(now.getTime()+300000)},campaign:{status:"OPEN",agreement:{state:"RESERVED",community:{revokedAt:null},workspace:{project:{status:"APPROVED",deletedAt:null}}}}},select:{campaignId:true,receiptHash:true,beaconRound:true,beaconAt:true,frozenAt:true,campaign:{select:{agreement:{select:{collectorTerms:true}},collectorEligibilityPolicy:{select:{policyHash:true}}}}},orderBy:{beaconAt:"asc"},take:100});
+  return rows.flatMap(({campaign,...row}) => {
+    const scheduled=campaign.agreement.collectorTerms!==null;
+    if (scheduled && (!collectorSchedulePreviewEnabled() || !campaign.collectorEligibilityPolicy)) return [];
+    return [{...row,collectorPolicyHash:scheduled ? campaign.collectorEligibilityPolicy?.policyHash ?? null : null}];
+  });
 }
 export async function readPublicDrawReceipt(campaignId:string){
   const c=await prisma.protectedCollabCampaign.findUnique({
     where:{id:campaignId},
-    select:{id:true,status:true,opensAt:true,closesAt:true,termsHash:true,drawSnapshot:true,drawEvidence:true,recovery:true,settlement:{select:{receiptHash:true,evidenceHash:true,algorithmVersion:true,excludedEntryIds:true,gtdCount:true,fcfsCount:true,releasedGtd:true,releasedFcfs:true,settledAt:true,awards:{select:{entryId:true,tier:true}}}},agreement:{select:{state:true,gtd:true,fcfs:true,community:{select:{revokedAt:true}},workspace:{select:{project:{select:{status:true,deletedAt:true}}}}}}}
+    select:{id:true,status:true,opensAt:true,closesAt:true,termsHash:true,drawSnapshot:true,drawEvidence:true,collectorEligibilityPolicy:true,recovery:true,settlement:{select:{receiptHash:true,evidenceHash:true,algorithmVersion:true,excludedEntryIds:true,gtdCount:true,fcfsCount:true,releasedGtd:true,releasedFcfs:true,settledAt:true,awards:{select:{entryId:true,tier:true}}}},agreement:{include:{acceptance:true,community:{select:{revokedAt:true,representativeId:true}},workspace:{select:{project:{select:{status:true,deletedAt:true}}}}}}}
   });
   if(!c)fail(404,"CAMPAIGN_NOT_AVAILABLE");
+  const scheduled=c.agreement.collectorTerms!==null;
+  if (c.drawSnapshot) {
+    const s=c.drawSnapshot;
+    const parsed=z.array(z.object({id:z.string().uuid(),wallet:z.string().regex(/^[0-9a-f]{64}$/)}).strict()).max(MAX_CANDIDATES).safeParse(s.candidates);
+    if(!parsed.success) fail(409,"INVALID_PUBLIC_SNAPSHOT");
+    if (scheduled && (c.termsHash!==collabTermsHash(c.agreement) || c.agreement.acceptance?.termsHash!==c.termsHash ||
+        c.agreement.acceptance.acceptedById!==c.agreement.community?.representativeId ||
+        c.agreement.acceptance.acceptedAt>=c.opensAt)) fail(409,"INVALID_CAMPAIGN_TERMS");
+    const collectorCommitment=await frozenCollectorCommitment(prisma,c,parsed.data,s.collectorCommitment);
+    const rebuilt=buildSnapshot({campaignId:c.id,termsHash:c.termsHash,closesAt:c.closesAt,frozenAt:s.frozenAt,
+      gtd:c.agreement.gtd,fcfs:c.agreement.fcfs,candidates:parsed.data,collectorCommitment});
+    if(s.receiptHash!==rebuilt.receiptHash || s.snapshotHash!==rebuilt.snapshotHash || s.candidateCount!==rebuilt.candidateCount ||
+       s.algorithmVersion!==rebuilt.algorithmVersion || s.gtd!==rebuilt.gtd || s.fcfs!==rebuilt.fcfs ||
+       s.beaconAt.getTime()!==rebuilt.beaconAt.getTime() || s.beaconRound!==rebuilt.beaconRound ||
+       s.beaconChainHash!==rebuilt.beaconChainHash) fail(409,"INVALID_PUBLIC_SNAPSHOT");
+    if(c.settlement) await assertPriorWinnerExclusions(c.id,parsed.data.map(x=>x.id),c.settlement.excludedEntryIds);
+  }
   const plan=fixedBeaconPlan(c.closesAt);
   const now=new Date();
   const blocked=c.status==="CANCELLED"||!["RESERVED","SETTLED"].includes(c.agreement.state)||!c.agreement.community||!!c.agreement.community.revokedAt||c.agreement.workspace.project.status!=="APPROVED"||!!c.agreement.workspace.project.deletedAt;
   const stage=c.recovery?"EXPIRED_NO_SNAPSHOT":blocked?"UNAVAILABLE":c.settlement?"SETTLED":c.drawSnapshot?"SNAPSHOT_FROZEN":now<c.opensAt?"SCHEDULED":now<c.closesAt?"REGISTRATION_OPEN":now>plan.freezeBy?"FREEZE_WINDOW_MISSED":"AWAITING_SNAPSHOT";
-  return {campaignId:c.id,stage,termsHash:c.termsHash,opensAt:c.opensAt,closesAt:c.closesAt,gtd:c.agreement.gtd,fcfs:c.agreement.fcfs,plan,beaconPublicKey:QUICKNET.publicKey,beaconScheme:QUICKNET.scheme,snapshot:c.drawSnapshot,evidence:c.drawEvidence,settlement:c.settlement,recovery:c.recovery,externalAnchorVerified:Boolean(c.drawEvidence),beaconSignatureVerified:Boolean(c.drawEvidence),internalAwardsIssued:Boolean(c.settlement),awardsEnabled:false};
+  return {campaignId:c.id,stage,collectorPolicyHash:scheduled?c.collectorEligibilityPolicy?.policyHash??null:null,termsHash:c.termsHash,opensAt:c.opensAt,closesAt:c.closesAt,gtd:c.agreement.gtd,fcfs:c.agreement.fcfs,plan,beaconPublicKey:QUICKNET.publicKey,beaconScheme:QUICKNET.scheme,snapshot:c.drawSnapshot,evidence:c.drawEvidence,settlement:c.settlement,recovery:c.recovery,externalAnchorVerified:Boolean(c.drawEvidence),beaconSignatureVerified:Boolean(c.drawEvidence),internalAwardsIssued:Boolean(c.settlement),awardsEnabled:false};
 }

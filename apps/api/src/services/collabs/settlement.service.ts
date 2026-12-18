@@ -17,6 +17,8 @@ export async function settleProtectedCampaign(campaignId:string){
   const pre=await prisma.protectedCollabCampaign.findUnique({where:{id:campaignId},include:{agreement:true,drawSnapshot:true,drawEvidence:true,settlement:true}});
   if(!pre||!pre.drawEvidence||!pre.drawSnapshot||!pre.agreement.mintChain||!pre.agreement.mintAddress)fail(409,"BOUND_VERIFIED_DRAW_REQUIRED");
   if(pre.settlement)return pre.settlement;
+  // A previously frozen preview must never be advanced by enabling legacy workers.
+  if(pre.agreement.collectorTerms!==null)fail(503,"COLLECTOR_LIVE_DRAW_DISABLED");
   const beacon=await fetchVerifiedQuicknet(pre.drawSnapshot.beaconRound);
   if(beacon.signature!==pre.drawEvidence.beaconSignature||beacon.randomness!==pre.drawEvidence.randomness)fail(409,"BEACON_EVIDENCE_MISMATCH");
   return prisma.$transaction(async tx=>{

@@ -18,6 +18,8 @@ export async function buildDrawEvidence(campaignId:string){
   const pre=await prisma.protectedDrawSnapshot.findUnique({where:{campaignId},include:{campaign:{include:{agreement:true,drawEvidence:true}}}});
   if(!pre)fail(404,"SNAPSHOT_NOT_FOUND");
   if(pre.campaign.drawEvidence)return pre.campaign.drawEvidence;
+  // A previously frozen preview must never be advanced by enabling legacy workers.
+  if(pre.campaign.agreement.collectorTerms!==null)fail(503,"COLLECTOR_LIVE_DRAW_DISABLED");
   if(pre.campaign.status!=="OPEN"||pre.campaign.agreement.state!=="RESERVED")fail(409,"CAMPAIGN_NOT_AVAILABLE");
   // The witness endpoint must have recorded and signed this exact commitment
   // before the round. A post-round self-reported time is not sufficient.

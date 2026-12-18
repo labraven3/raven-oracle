@@ -43,6 +43,10 @@ jobs:
       - run: npx tsx --test apps/api/src/services/collabs/collector-eligibility-policy.test.ts
       - run: npx tsx --test apps/api/src/services/collabs/collector-evidence-policy.test.ts
       - run: npx tsx --test apps/api/src/services/collabs/collector-snapshot-policy.test.ts
+      - name: Cross-check both receipt formats and independent witness
+        env:
+          RAVEN_RECEIPT_FIXTURES: ${{ runner.temp }}/collector-receipts.json
+        run: node --import tsx --test scripts/collector-receipt.test.mts apps/api/src/services/collabs/draw-evidence-policy.test.ts
       - run: npx prisma validate --schema prisma/schema.prisma
       - run: npx prisma generate --schema prisma/schema.prisma
       - run: npm run typecheck
@@ -50,6 +54,25 @@ jobs:
       - run: npx tsx --test apps/api/src/services/collabs/protected-campaign.integration.test.ts
       - run: npx tsx --test apps/api/src/services/collabs/wallet-draw-policy.test.ts apps/api/src/services/collabs/snapshot-policy.test.ts apps/api/src/services/collabs/settlement-policy.test.ts
       - run: npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify receipts in the built browser app
+        env:
+          NODE_ENV: production
+          RAVEN_RECEIPT_FIXTURES: ${{ runner.temp }}/collector-receipts.json
+        run: |
+          python -m pip install playwright==1.56.0
+          if ! command -v google-chrome && ! command -v chromium; then
+            python -m playwright install --with-deps chromium
+          fi
+          cd apps/web
+          node "$(node -p "require.resolve('next/dist/bin/next')")" start -H 127.0.0.1 -p 3087 &
+          web_pid=$!
+          trap 'kill "$web_pid" 2>/dev/null || true; rm -f "$RAVEN_RECEIPT_FIXTURES"' EXIT
+          cd ../..
+          curl --fail --retry 12 --retry-delay 1 --retry-connrefused --silent --show-error http://127.0.0.1:3087/collabs/campaigns > /dev/null
+          python scripts/collector-receipt-browser.py
       # Full frontend lint was not a gate at the starting commit. It has
       # existing errors. Run it, show all errors, and allow only the exact
       # previously observed baseline with byte-for-byte unchanged web inputs.
