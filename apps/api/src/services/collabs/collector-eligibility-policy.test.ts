@@ -5,7 +5,7 @@ import {
   collectorEligibilityEnforcementActive,
   hashCollectorEligibilityConfig,
   parseCollectorEligibilityConfig,
-} from "./collector-eligibility-policy";
+} from "./collector-eligibility-policy.js";
 
 const valid = {
   enabled: true,
