@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { COLLECTOR_POLICY_VERSION } from "../../lib/collector-eligibility.js";
 import {
   assertCollectorEligibilityPolicyMutable,
   collectorEligibilityEnforcementActive,
@@ -10,14 +11,8 @@ import {
 const valid = {
   enabled: true,
   allocationMode: "HYBRID",
-  policy: {
-    version: "collector-v1",
-    minAccountAgeDays: 30,
-    requireVerifiedEmail: true,
-    requireWalletProof: true,
-    maxEntriesPerWallet: 1,
-    reviewWhenEvidenceUnavailable: true,
-  },
+  policyVersion: COLLECTOR_POLICY_VERSION,
+  policy: { requireHumanityProof: true },
 };
 
 describe("collector eligibility campaign policy", () => {
@@ -25,9 +20,12 @@ describe("collector eligibility campaign policy", () => {
     assert.equal(parseCollectorEligibilityConfig(valid).allocationMode, "HYBRID");
   });
 
-  it("rejects unknown fields and invalid allocation modes", () => {
+  it("rejects unknown fields, invalid modes and wrong policy versions", () => {
     assert.throws(() =>
       parseCollectorEligibilityConfig({ ...valid, allocationMode: "OPEN" }),
+    );
+    assert.throws(() =>
+      parseCollectorEligibilityConfig({ ...valid, policyVersion: "collector-v0" }),
     );
     assert.throws(() =>
       parseCollectorEligibilityConfig({
@@ -39,22 +37,14 @@ describe("collector eligibility campaign policy", () => {
 
   it("hashes canonically regardless of key order", () => {
     const reordered = {
-      policy: {
-        reviewWhenEvidenceUnavailable: true,
-        maxEntriesPerWallet: 1,
-        requireWalletProof: true,
-        requireVerifiedEmail: true,
-        minAccountAgeDays: 30,
-        version: "collector-v1",
-      },
+      policy: { requireHumanityProof: true },
+      policyVersion: COLLECTOR_POLICY_VERSION,
       allocationMode: "HYBRID",
       enabled: true,
     };
     assert.equal(
       hashCollectorEligibilityConfig(parseCollectorEligibilityConfig(valid)),
-      hashCollectorEligibilityConfig(
-        parseCollectorEligibilityConfig(reordered),
-      ),
+      hashCollectorEligibilityConfig(parseCollectorEligibilityConfig(reordered)),
     );
   });
 
@@ -89,10 +79,7 @@ describe("collector eligibility campaign policy", () => {
       false,
     );
     assert.equal(
-      collectorEligibilityEnforcementActive({
-        enabled: true,
-        lockedAt: new Date(),
-      }),
+      collectorEligibilityEnforcementActive({ enabled: true, lockedAt: new Date() }),
       true,
     );
   });
