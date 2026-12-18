@@ -233,6 +233,8 @@ test("protected campaign transaction, partner approval, registration and rollbac
     const future=new Date(Date.now()+600000);
     const scheduledInput={requestId:randomUUID(),communityId:community.id,gtd:1,fcfs:1,collector:{opensAt:future.toISOString(),config}};
     await assert.rejects(propose(project.id,cm.id,scheduledInput),/COLLAB_FORBIDDEN/);
+    await assert.rejects(propose(project.id,founder.id,scheduledInput),/COLLECTOR_SCHEDULE_PREVIEW_DISABLED/);
+    env.COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED="true";
     const scheduled=await propose(project.id,founder.id,scheduledInput);
     assert.equal((await propose(project.id,founder.id,scheduledInput)).id,scheduled.id);
     await assert.rejects(propose(project.id,founder.id,{...scheduledInput,collector:{...scheduledInput.collector,opensAt:new Date(future.getTime()+1).toISOString()}}),/REQUEST_ID_CONFLICT/);
@@ -240,6 +242,9 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await assert.rejects(acceptProposal(partner.id,project.id,scheduled.id,collabTermsHash({...scheduled,collectorTerms:null})),/TERMS_HASH_MISMATCH/);
     await acceptProposal(partner.id,project.id,scheduled.id,collabTermsHash(scheduled));
     await assert.rejects(prisma.collabAgreement.update({where:{id:scheduled.id},data:{collectorTerms:{...parseCollectorSchedule(scheduledInput.collector),opensAt:new Date(future.getTime()+1).toISOString()}}}));
+    env.COLLAB_SNAPSHOT_ENABLED="true";
+    await assert.rejects(decide(project.id,scheduled.id,founder.id,"RESERVE"),/COLLECTOR_SCHEDULE_PREVIEW_DISABLED/);
+    env.COLLAB_SNAPSHOT_ENABLED="false";
     await Promise.all([decide(project.id,scheduled.id,founder.id,"RESERVE"),decide(project.id,scheduled.id,founder.id,"RESERVE")]);
     const planned=await prisma.protectedCollabCampaign.findUniqueOrThrow({where:{agreementId:scheduled.id},include:{collectorEligibilityPolicy:true}});
     assert.equal(planned.opensAt.getTime(),future.getTime());
@@ -257,7 +262,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
     const pastSchedule=parseCollectorSchedule({opensAt:pastOpen.toISOString(),config});
     const pastEntryAt=new Date(pastClose.getTime()-3600000), pastChallengeAt=new Date(pastEntryAt.getTime()+1000), pastExpiry=new Date(pastChallengeAt.getTime()+300000);
     const closed=await prisma.$transaction(async tx=>{
-      const a=await tx.collabAgreement.create({data:{requestId:randomUUID(),projectId:project.id,proposedById:founder.id,communityId:community.id,communityName:community.name,communityUrl:community.officialUrl,gtd:1,fcfs:0,campaignPolicy:"raven-protected-v1",collectorTerms:pastSchedule,state:"RESERVED"}});
+      const a=await tx.collabAgreement.create({data:{requestId:randomUUID(),projectId:project.id,proposedById:founder.id,communityId:community.id,communityName:community.name,communityUrl:"https://example.org",gtd:1,fcfs:0,campaignPolicy:"raven-protected-v1",collectorTerms:pastSchedule,state:"RESERVED"}});
       const termsHash=collabTermsHash(a);
       await tx.collabAcceptance.create({data:{agreementId:a.id,acceptedById:partner.id,termsHash,acceptedAt:new Date(pastOpen.getTime()-2000)}});
       await tx.collabPool.update({where:{projectId_tier:{projectId:project.id,tier:"GTD"}},data:{reserved:1}});
@@ -287,6 +292,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await assert.rejects(refreshMyCollectorEvidence(closed.c.id,participant.id),/COLLECTOR_REVIEW_WINDOW_CLOSED/);
     await assert.rejects(prisma.collectorAssessment.create({data:{entryId:closed.e.id,campaignId:closed.c.id,policyVersion:config.policyVersion,policyHash:pastSchedule.policyHash,status:"ELIGIBLE",reasons:[],evidence:{},observedAt:pastEntryAt,expiresAt:pastExpiry}}));
     await decide(project.id,closed.a.id,founder.id,"CANCEL");
+    env.COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED="false";
     assert.ok((await prisma.collabPool.findMany({where:{projectId:project.id}})).every(p=>p.reserved===0&&p.distributed===0));
     const evmWallet=Wallet.createRandom(), mint=Wallet.createRandom().address;
     const target={chain:"eip155:8453",address:mint,verificationNote:"Independent test fixture mint evidence"};

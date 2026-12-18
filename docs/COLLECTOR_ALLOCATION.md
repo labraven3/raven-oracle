@@ -111,7 +111,19 @@ immutable historical evidence. Database guards reject scheduled policy
 changes and post-freeze entry/proof/assessment/appeal writes. Serializable
 freeze detects concurrent scheduled writes via the campaign row.
 
-**Explicit release boundary:** advisory mode is NOT eligibility enforcement.
+**Explicit release boundary:** the existing independent witness
+`scripts/collab-witness.mjs` and public receipt verifier
+`apps/web/app/collabs/proofs/[id]/page.tsx` recompute only the legacy receipt
+digest. They safely reject the new advisory receipt, so scheduled proposals and
+reservations and scheduled freeze are blocked by default. The backend preview
+flag COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED is non-production-only and
+incompatible with snapshot, evidence and settlement worker flags. It is used
+only for disposable integration/controlled local testing; no deployed preview
+configuration is changed. Do not bypass the witness or relax the frontend lint
+gate. A coordinated independently reviewed witness and public-verifier upgrade
+is a hard release blocker before any scheduled campaign can run live.
+
+Advisory mode is NOT eligibility enforcement.
 There is NO configured humanity or automation provider and no candidate is
 treated as collector-eligible merely because of registration or wallet proof.
 The actual protected draw uses its original candidate set (including pending

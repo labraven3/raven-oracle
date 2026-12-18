@@ -1,6 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import { frozenCollectorCommitment } from "./collector-snapshot.service.js";
-import { CollabError,lockProject,lockCommunity,ensureIndependentPartner } from "./workspace.service.js";
+import { CollabError,lockProject,lockCommunity,ensureIndependentPartner,collectorSchedulePreviewEnabled } from "./workspace.service.js";
 import { collabTermsHash } from "./partner-policy.js";
 import { PROTECTED_POLICY,joinedBeforeCutoff,participantAllowed } from "./protected-policy.js";
 import { verifyBoundWalletProof,walletChallengeMessage } from "./wallet-proof-policy.js";
@@ -20,6 +20,7 @@ export async function freezeProtectedSnapshot(campaignId:string){
     const c=await tx.protectedCollabCampaign.findUnique({where:{id:campaignId},include:{agreement:{include:{acceptance:true}},drawSnapshot:true,collectorEligibilityPolicy:true}});
     if(!c||c.status!=="OPEN"||!["RESERVED","SETTLED"].includes(c.agreement.state)||!c.agreement.communityId)fail(409,"CAMPAIGN_NOT_AVAILABLE");
     if(c.drawSnapshot)return c.drawSnapshot;
+    if(c.agreement.collectorTerms!==null&&!collectorSchedulePreviewEnabled())fail(503,"COLLECTOR_SCHEDULE_PREVIEW_DISABLED");
     const a=c.agreement;
     const community=await lockCommunity(tx,c.agreement.communityId);
     await ensureIndependentPartner(tx,a.projectId,a.proposedById,community.representativeId);
