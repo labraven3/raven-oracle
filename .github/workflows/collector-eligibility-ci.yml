@@ -73,6 +73,33 @@ jobs:
           cd ../..
           curl --fail --retry 12 --retry-delay 1 --retry-connrefused --silent --show-error http://127.0.0.1:3087/collabs/campaigns > /dev/null
           python scripts/collector-receipt-browser.py
+      - name: Rehearse all five roles against the local API and PostgreSQL
+        env:
+          WEB_ORIGIN: http://127.0.0.1:3087
+          API_BIND_HOST: 127.0.0.1
+          COLLAB_PLANNING_ENABLED: "true"
+          COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED: "true"
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DISCORD_BOT_TOKEN
+          bash -n deploy/shared-host/collector-preflight.sh
+          node --import tsx scripts/collector-rehearsal.ts
+          node apps/api/dist/server.js > "$RUNNER_TEMP/collector-api.log" 2>&1 &
+          api_pid=$!
+          (cd apps/web && NODE_ENV=production exec node "$(node -p "require.resolve('next/dist/bin/next')")" start -H 127.0.0.1 -p 3087) > "$RUNNER_TEMP/collector-web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true; rm -f "$RUNNER_TEMP/raven-collector-ci.json"' EXIT
+          curl --fail --retry 15 --retry-connrefused --retry-delay 1 -sS http://127.0.0.1:3087/api/health
+          python scripts/collector-rehearsal.py
+      - name: Keep synthetic dashboard screenshots for review
+        if: always() && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: collector-review-${{ github.sha }}
+          path: ${{ runner.temp }}/collector-ui/*.jpg
+          if-no-files-found: warn
+          retention-days: 2
       # Full frontend lint was not a gate at the starting commit. It has
       # existing errors. Run it, show all errors, and allow only the exact
       # previously observed baseline with byte-for-byte unchanged web inputs.
