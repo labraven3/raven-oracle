@@ -63,6 +63,14 @@ def check_dashboards(browser, origin):
             return route.fulfill(json={"success": True, "data": data[key]})
         if req.method == "POST" and key.startswith(root):
             writes.append((key, req.post_data_json))
+            if key in (base+"/collector-evidence/refresh", base+"/collector-appeal"):
+                # Persisted assessments are newly observed, unlike the original read.
+                instant = datetime.now(timezone.utc)
+                times = {"observedAt": instant.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+                         "expiresAt": (instant + timedelta(minutes=5)).isoformat(timespec="milliseconds").replace("+00:00", "Z")}
+                assessment.update(times)
+                for item in assessment["evidence"].values():
+                    item.update(times)
             if key == base+"/collector-appeal":
                 assessment["appeal"] = {"createdAt": stamp(0), "resolvedAt": None, "reviewReason": None}
             elif key == path+"/proposals/"+agreement+"/decision":
@@ -78,7 +86,12 @@ def check_dashboards(browser, origin):
     page.route("**/*", route_request)
 
     def fits():
-        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), page.url
+        width, viewport = page.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")
+        if width > viewport + 1:
+            overflow = page.evaluate("""Array.from(document.querySelectorAll('body *'))
+                .filter(el => el.getBoundingClientRect().right > innerWidth + 1)
+                .slice(0, 10).map(el => [el.tagName, el.className, el.getBoundingClientRect().right])""")
+            raise AssertionError((page.url, width, viewport, overflow))
 
     url = origin + "/collabs/eligibility"
     page.goto(url)
@@ -97,6 +110,10 @@ def check_dashboards(browser, origin):
     page.reload()
     expect(page.get_by_role("heading", name="Check expired")).to_be_visible()
     expect(page.get_by_text("Verified", exact=True)).to_have_count(0)
+    assessment["entryId"] = str(uuid4())
+    page.reload()
+    expect(page.get_by_text("This response does not match", exact=False)).to_be_visible()
+    expect(page.get_by_role("button", name="Submit appeal")).to_have_count(0)
     row["collector"]["canReview"] = False
     page.reload()
     expect(page.get_by_text("Reviews are unavailable", exact=False)).to_be_visible()
