@@ -1,7 +1,7 @@
 name: Staging immutable image
 on:
   push:
-    branches: [feat/raven-collabs-premium-foundation]
+    branches: [feat/raven-collabs-premium-foundation, feat/collector-eligibility-foundation]
 permissions:
   contents: read
 concurrency:
@@ -9,6 +9,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-test-publish:
+    # One pinned rehearsal. Never build an arbitrary collector branch head.
+    if: >-
+      github.ref == 'refs/heads/feat/raven-collabs-premium-foundation' ||
+      (github.repository == 'labraven3/raven-oracle' &&
+       github.ref == 'refs/heads/feat/collector-eligibility-foundation' &&
+       github.event.before == '2c6f9fe0bf685fa898b1acd643afc996333adfa2' &&
+       github.run_attempt == 1)
+    env:
+      SOURCE_SHA: ${{ github.ref == 'refs/heads/feat/collector-eligibility-foundation' && '2c6f9fe0bf685fa898b1acd643afc996333adfa2' || github.sha }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -18,11 +27,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: ${{ env.SOURCE_SHA }}
+      - name: Verify the exact release source
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - name: Build and test same image under shared-host limits
         shell: bash
         run: |
           set -euo pipefail
-          docker build --platform linux/amd64 --build-arg RAVEN_RELEASE_SHA="$GITHUB_SHA" -f deploy/staging/Dockerfile -t raven-shared-ci:local .
+          docker build --platform linux/amd64 --build-arg RAVEN_RELEASE_SHA="$SOURCE_SHA" -f deploy/staging/Dockerfile -t raven-shared-ci:local .
           docker pull --platform linux/amd64 postgres:16-bookworm
           db=$(docker image inspect postgres:16-bookworm --format '{{index .RepoDigests 0}}')
           umask 077
@@ -84,9 +96,31 @@ jobs:
                   raise SystemExit(f"Homepage smoke check failed: missing {tag} {expected!r} (href={href!r})")
               print(f"Homepage smoke check passed: {tag} {expected}")
           PY
-          grep -Fq "${GITHUB_SHA:0:7}" "$RUNNER_TEMP/raven-home.html"
+          grep -Fq "${SOURCE_SHA:0:7}" "$RUNNER_TEMP/raven-home.html"
           curl -fsSI http://127.0.0.1:3300/collabs | grep -i 'x-robots-tag: noindex, nofollow'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3300/api/collabs/workspaces)" = 401
+          # Test shared-host behavior, separately from the five-role test profile.
+          for route in collabs/eligibility collabs/eligibility/founder; do
+            curl -fsS "http://127.0.0.1:3300/$route" | grep -Fi 'Advisory only' >/dev/null
+            curl -fsSI "http://127.0.0.1:3300/$route" | grep -i 'x-robots-tag: noindex, nofollow'
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3300/admin/collector-appeals)" = 307
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3300/api/admin/collabs/campaigns/00000000-0000-4000-8000-000000000001/collector-appeals)" = 401
+          dc exec -T api node -e 'const e = process.env; if(e.NODE_ENV !== "production" || e.RAVEN_STAGING_MODE !== "true" || Object.keys(e).some(k=>/^COLLAB_.*_ENABLED$/.test(k)&&k!=="COLLAB_PLANNING_ENABLED"&&e[k]==="true"))process.exit(1)'
+          echo "Staging profile verified both advisory pages, reviewer access boundaries and disabled workers"
+          # Restore only the synthetic Actions database to a new scratch database.
+          dc exec -T db pg_dump -Fc -U raven_staging -d raven_collab_staging > "$RUNNER_TEMP/rehearsal.dump"
+          dc exec -T db pg_restore --list < "$RUNNER_TEMP/rehearsal.dump" > "$RUNNER_TEMP/rehearsal.list"
+          grep -q 'TABLE DATA public _prisma_migrations ' "$RUNNER_TEMP/rehearsal.list"
+          dc exec -T db createdb -U raven_staging -T template0 rehearsal_restore
+          dc exec -T db pg_restore --exit-on-error --single-transaction -U raven_staging -d rehearsal_restore < "$RUNNER_TEMP/rehearsal.dump"
+          for database in raven_collab_staging rehearsal_restore; do
+            dc exec -T db psql -XAt -v ON_ERROR_STOP=1 -U raven_staging -d "$database" -c 'SELECT migration_name, checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL ORDER BY migration_name' > "$RUNNER_TEMP/$database.migrations"
+          done
+          grep -q collector "$RUNNER_TEMP/rehearsal_restore.migrations"
+          cmp "$RUNNER_TEMP/raven_collab_staging.migrations" "$RUNNER_TEMP/rehearsal_restore.migrations"
+          echo "Disposable restore verified: $(wc -l < "$RUNNER_TEMP/rehearsal_restore.migrations") matching migrations"
+          rm -f "$RUNNER_TEMP/rehearsal.dump" "$RUNNER_TEMP/rehearsal.list"
           for pair in db:268435456 api:268435456 web:335544320; do
             service=${pair%:*}; limit=${pair#*:}
             id=$(dc ps -q "$service")
@@ -120,18 +154,18 @@ jobs:
           image=ghcr.io/labraven3/raven-oracle-staging
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
-          docker tag raven-shared-ci:local "$image:$GITHUB_SHA"
-          docker push "$image:$GITHUB_SHA"
-          app=$(docker image inspect "$image:$GITHUB_SHA" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$image@sha256:" | head -1)
+          docker tag raven-shared-ci:local "$image:$SOURCE_SHA"
+          docker push "$image:$SOURCE_SHA"
+          app=$(docker image inspect "$image:$SOURCE_SHA" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$image@sha256:" | head -1)
           db=$(cat "$RUNNER_TEMP/db-digest")
           [[ "$app" =~ ^ghcr\.io/labraven3/raven-oracle-staging@sha256:[a-f0-9]{64}$ ]]
           [[ "$db" =~ ^(docker\.io/library/)?postgres@sha256:[a-f0-9]{64}$ ]]
           db="docker.io/library/postgres@${db#*@}"
           printf 'APP_IMAGE=%s\nDB_IMAGE=%s\n' "$app" "$db" > "$RUNNER_TEMP/approved-release.env"
-          printf 'Source commit: %s\nApp: %s\nPostgres: %s\n' "$GITHUB_SHA" "$app" "$db" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Source commit: %s\nApp: %s\nPostgres: %s\n' "$SOURCE_SHA" "$app" "$db" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: approved-release-${{ github.sha }}
+          name: approved-release-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/approved-release.env
           if-no-files-found: error
       - name: Diagnose disposable test failure
