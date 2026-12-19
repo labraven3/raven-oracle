@@ -10,7 +10,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
   assert.equal(url.pathname, "/raven_oracle");
   assert.equal(url.username, "ci");
   const { prisma } = await import("../../lib/prisma.js");
-  const { provisionWorkspace, initializePools, changeMember, propose, decide } = await import("./workspace.service.js");
+  const { provisionWorkspace, initializePools, changeMember, propose, decide, readWorkspace } = await import("./workspace.service.js");
   const { verifyCommunity, acceptProposal } = await import("./community.service.js");
   const { collabTermsHash } = await import("./partner-policy.js");
   const { registerProtectedInterest,myProtectedRegistrations,listProtectedCampaigns,protectedCampaign } = await import("./protected-campaign.service.js");
@@ -263,8 +263,17 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await assert.rejects(upsertCollectorEligibilityPolicy(founder.id,planned.id,config),/COLLECTOR_POLICY_IMMUTABLE/);
     await assert.rejects(prisma.collectorEligibilityPolicy.update({where:{campaignId:planned.id},data:{policyHash:"0".repeat(64)}}));
     await assert.rejects(reviewMintTarget(project.id,admin.id,{chain:"eip155:8453",address:Wallet.createRandom().address,verificationNote:"Preview lock fixture"}),/RESOLVE_COLLECTOR_PREVIEWS_FIRST/);
+    const founderView=await readWorkspace(project.id,founder.id);
+    assert.equal(founderView.collectorPreviewEnabled,true);
+    assert.equal((await readWorkspace(project.id,cm.id)).collectorPreviewEnabled,false);
+    await assert.rejects(readWorkspace(project.id,participant.id),/COLLAB_FORBIDDEN/);
+    const detail=founderView.agreements.find(a=>a.id===scheduled.id)?.campaign;
+    assert.equal(detail?.collectorEligibilityPolicy?.policyHash,planned.collectorEligibilityPolicy.policyHash);
+    assert.ok(detail?.collectorEligibilityPolicy?.lockedAt);
+    assert.ok(!JSON.stringify(founderView).includes("Please review my wallet"));
     assert.ok((await listProtectedCampaigns()).some(c=>c.id===planned.id));
     env.COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED="false";
+    assert.equal((await readWorkspace(project.id,founder.id)).collectorPreviewEnabled,false);
     assert.ok(!(await listProtectedCampaigns()).some(c=>c.id===planned.id));
     await assert.rejects(protectedCampaign(planned.id,participant.id),/CAMPAIGN_NOT_AVAILABLE/);
     await assert.rejects(registerProtectedInterest(planned.id,participant.id),/COLLECTOR_SCHEDULE_PREVIEW_DISABLED/);
@@ -531,6 +540,11 @@ test("protected campaign transaction, partner approval, registration and rollbac
     const manifest=await founderAllowlist(project.id,founder.id);
     assert.equal(manifest.final,true);assert.equal(manifest.onChainEnforced,false);
     const history=await myProtectedRegistrations(participant.id);
+    const preview=history.registrations.find(r=>r.campaignId===closed.c.id)?.collector;
+    assert.equal(preview?.canReview,false);
+    assert.equal(preview?.enforcementActive,false);
+    assert.equal(preview?.policyHash,pastSchedule.policyHash);
+    assert.ok(!(await myProtectedRegistrations(outsider.id)).registrations.some(r=>r.campaignId===closed.c.id));
     const awarded=history.registrations.find(r=>r.campaignId===first.campaignId);
     assert.equal(awarded?.stage,"AWARDED");assert.equal(awarded?.proofAvailable,true);
     assert.equal(awarded?.walletProof?.address,evmWallet.address.toLowerCase());

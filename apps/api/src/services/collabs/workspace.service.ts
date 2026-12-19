@@ -60,14 +60,17 @@ export async function readWorkspace(projectId: string, userId: string) {
     const member = await membership(tx, projectId, userId, ["FOUNDER", "CM", "AUDITOR"]);
     const [pools, agreements, members, mintTarget, offer, stateCounts, sealedAllowlist] = await Promise.all([
       tx.collabPool.findMany({ where: { projectId }, orderBy: { tier: "asc" } }),
-      tx.collabAgreement.findMany({ where: { projectId }, orderBy: { createdAt: "desc" }, take: 100, include: { events: { orderBy: { createdAt: "asc" } }, acceptance: { select: { acceptedAt: true, termsHash: true } }, community: { select: { revokedAt: true } }, campaign: { select: { id: true, opensAt: true, closesAt: true, status: true, _count: { select: { entries: true } } } } } }),
+      tx.collabAgreement.findMany({ where: { projectId }, orderBy: { createdAt: "desc" }, take: 100, include: { events: { orderBy: { createdAt: "asc" } }, acceptance: { select: { acceptedAt: true, termsHash: true } }, community: { select: { revokedAt: true } }, campaign: { select: { id: true, opensAt: true, closesAt: true, status: true, collectorEligibilityPolicy: { select: { policyHash:true, lockedAt:true } }, _count: { select: { entries: true } } } } } }),
       member.role === "FOUNDER" ? tx.collabMembership.findMany({ where: { projectId }, select: { userId: true, role: true, createdAt: true } }) : Promise.resolve([]),
       tx.collabMintTarget.findUnique({where:{projectId},select:{chain:true,address:true,reviewedAt:true}}),
       tx.collabOffer.findFirst({where:{projectId,closedAt:null}}),
       tx.collabAgreement.groupBy({by:["state"],where:{projectId},_count:{_all:true}}),
       tx.collabSealedAllowlist.findUnique({where:{projectId},select:{commitment:true,merkleRoot:true,entryCount:true,sealedAt:true}}),
     ]);
-    return { role: member.role, pools, agreements, members, mintTarget, offer, stateCounts, sealedAllowlist };
+    return {
+      role: member.role, pools, agreements, members, mintTarget, offer, stateCounts, sealedAllowlist,
+      collectorPreviewEnabled: member.role === "FOUNDER" && !mintTarget && !sealedAllowlist && collectorSchedulePreviewEnabled(),
+    };
   });
 }
 

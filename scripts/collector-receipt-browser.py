@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright, expect
+from collector_dashboard_browser import check_dashboards
 
 origin = "http://127.0.0.1:3087"
 fixtures = json.loads(Path(os.environ["RAVEN_RECEIPT_FIXTURES"]).read_text())
@@ -70,5 +71,6 @@ with sync_playwright() as pw:
     page.goto(origin + "/raffles/" + campaign + "/winners?google=connected&error=fixture&keep=yes#list")
     expect(page).to_have_url(origin + "/raffles/" + campaign + "/winners?keep=yes#list")
     print("Passed callback cleanup on failed winners load")
+    check_dashboards(browser, origin)
     browser.close()
     assert not errors, errors

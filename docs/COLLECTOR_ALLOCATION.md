@@ -172,7 +172,7 @@ original ranking. The witness cannot attest the status, settlement, awards
 or exclusion list, including an empty list. Unavailable receipts get a
 separate result. Queue polling checks the stored signature, commitment and
 time window again and fails health on a disagreement without overwriting it.
-No eligibility filtering or dashboard functionality is activated.
+Slice 5 activates no eligibility filtering. The dashboard surfaces are described below.
 
 Collector CI uses disposable keys, the existing Quicknet round 42 vector,
 temporary exclusive witness records, disposable Postgres and the built browser
@@ -198,3 +198,30 @@ and draw workers exclude scheduled agreements before applying queue limits.
 Registered participants cannot access a competing appeal queue or resolve
 appeals in that campaign, even with approved administrator status.
 PRIOR_PROJECT_AWARD indicates an allocation limit and carries no abuse claim.
+
+## Slice 6 — advisory dashboards
+
+Open Collabs → Eligibility. The collector page at /collabs/eligibility shows
+scheduled matches from the signed-in account’s latest 100 registrations.
+A current check is a read. Refresh saves a new server assessment with a
+30-second cooldown. One appeal per entry is allowed before close. Submitted
+reasons are private to the collector and authorized independent review.
+Closed entries show the collector’s own appeal history. Checks expire after
+at most five minutes. No provider is configured. Missing or expired results
+cannot grant eligibility. No client-side decision is submitted.
+
+At /collabs/eligibility/founder, verified founders see available GTD and FCFS,
+their latest scheduled proposals, exact hashes, acceptance, lock state and
+registration counts. The dashboard does not list individual applicants,
+wallets or appeals. Scheduling requires a project without a mint target,
+available budgets, and an explicitly enabled non-production preview.
+The permitted founder can propose an opening and humanity-proof preference.
+After the community accepts exact terms the founder can confirm reservation
+and lock the policy. Use the workspace for audited cancellation and release.
+The live draw workers do not process scheduled previews.
+
+For local verification use an isolated development database with the planning
+feature available. For scheduled actions use the existing preview setting
+only in that isolated environment with all live worker flags off. Never
+reuse a live database. The CI browser suite intercepts all API calls and
+exercises both dashboards without remote providers or deployed services.
