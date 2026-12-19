@@ -1,4 +1,5 @@
 "use client";
+import { scheduleRequest } from "@/lib/client-state";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -12,7 +13,7 @@ async function api<T>(path: string, options: RequestInit = {}) { const headers =
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<User[]>([]); const [loginMethods, setLoginMethods] = useState<Record<string, LoginMethod>>({}); const [filter, setFilter] = useState<"ALL" | "ACTIVE" | "SUSPENDED" | "BANNED">("ALL"); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState<string | null>(null); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [actionUser, setActionUser] = useState<User | null>(null); const [actionType, setActionType] = useState<"SUSPEND" | "BAN" | "ACTIVATE" | "POINTS" | null>(null); const [actionReason, setActionReason] = useState(""); const [pointsAmount, setPointsAmount] = useState(0);
   const loadUsers = useCallback(async () => { setLoading(true); setError(""); try { const queryStatus = filter === "ALL" ? "" : `?status=${filter}`; const data = await api<{ success: boolean; users: User[] }>(`/admin/users${queryStatus}`); setUsers(data.users); if (data.users.length) { const methods = await api<{ success: boolean; methods: Record<string, LoginMethod> }>("/admin/login-methods", { method: "POST", body: JSON.stringify({ userIds: data.users.map((user) => user.id) }) }); setLoginMethods(methods.methods); } else setLoginMethods({}); } catch (e) { setError(e instanceof Error ? e.message : "Unable to load users"); } finally { setLoading(false); } }, [filter]);
-  useEffect(() => { void loadUsers(); }, [loadUsers]);
+  useEffect(() => scheduleRequest(() => loadUsers()), [loadUsers]);
   const openAction = (user: User, type: "SUSPEND" | "BAN" | "ACTIVATE" | "POINTS") => { setActionUser(user); setActionType(type); setActionReason(""); setPointsAmount(0); };
   const closeAction = () => { setActionUser(null); setActionType(null); setActionReason(""); setPointsAmount(0); };
   const executeStatusChange = async () => { if (!actionUser || !actionType || (actionType !== "ACTIVATE" && !actionReason.trim())) { setError("Reason is required"); return; } setBusy(actionUser.id); setError(""); try { const newStatus = actionType === "SUSPEND" ? "SUSPENDED" : actionType === "BAN" ? "BANNED" : "ACTIVE"; await api(`/admin/users/${actionUser.id}/status`, { method: "PATCH", body: JSON.stringify({ status: newStatus, reason: actionReason }) }); setMessage(`User ${newStatus.toLowerCase()} successfully`); closeAction(); await loadUsers(); } catch (e) { setError(e instanceof Error ? e.message : "Status change failed"); } finally { setBusy(null); } };

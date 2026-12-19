@@ -1,4 +1,5 @@
 "use client";
+import { scheduleRequest } from "@/lib/client-state";
 
 import { useEffect, useState } from "react";
 import AdminLayout from "@/components/AdminLayout";
@@ -35,7 +36,7 @@ export default function AdminChainsPage() {
     }
   };
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => scheduleRequest(() => load()), []);
 
   const add = async () => {
     if (!name.trim()) return;

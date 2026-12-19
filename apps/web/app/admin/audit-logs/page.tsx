@@ -10,7 +10,7 @@ type AuditLog = {
   action: string;
   entityType: string;
   entityId?: string | null;
-  metadata?: any;
+  metadata?: unknown;
   ipAddress?: string | null;
   userAgent?: string | null;
   createdAt: string;
@@ -209,7 +209,7 @@ export default function AdminAuditLogsPage() {
                       )}
                     </div>
 
-                    {log.metadata && (
+                    {Boolean(log.metadata) && (
                       <div className="mt-3 rounded-xl border border-white/5 bg-black/20 p-3">
                         <pre className="overflow-x-auto text-[10px] text-zinc-500">
                           {JSON.stringify(log.metadata, null, 2)}

@@ -1,8 +1,9 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
-import { CollabError, lockProject, activeUser, lockCommunity, ensureIndependentPartner } from "./workspace.service.js";
+import { collectorSchedulePreviewEnabled, requireCollectorPreview, CollabError, lockProject, activeUser, lockCommunity, ensureIndependentPartner } from "./workspace.service.js";
 import { collabTermsHash } from "./partner-policy.js";
+import { assertScheduledPolicy, scheduledTerms } from "./collector-schedule-policy.js";
 import { PROTECTED_POLICY, campaignIsOpen, joinedBeforeCutoff, participantAllowed } from "./protected-policy.js";
 type Tx = Prisma.TransactionClient;
 function fail(status: number, code: string): never { throw new CollabError(status, code); }
@@ -32,16 +33,21 @@ async function guildMembership(guildId: string, discordId: string): Promise<Date
 
 const publicSelect = {
   id: true, opensAt: true, closesAt: true, status: true, policyVersion: true, termsHash: true,
-  agreement: { select: { projectId:true, gtd: true, fcfs: true, mintChain:true, mintAddress:true, communityName: true, workspace: { select: { project: { select: { name: true } } } } } },
+  agreement: { select: { projectId:true, gtd: true, fcfs: true, mintChain:true, mintAddress:true, collectorTerms:true, communityName: true, workspace: { select: { project: { select: { name: true } } } } } },
   _count: { select: { entries: true } },
 } satisfies Prisma.ProtectedCollabCampaignSelect;
 
+function previewFilter() {
+  return collectorSchedulePreviewEnabled()
+    ? { OR: [{collectorTerms:{equals:Prisma.DbNull}}, {mintChain:null,mintAddress:null}] }
+    : { collectorTerms:{equals:Prisma.DbNull} };
+}
 const visibleWhere = { agreement: { state: "RESERVED" as const, community: { revokedAt: null }, workspace: { project: { status: "APPROVED" as const, category: "NFT" as const, deletedAt: null } } } };
 export async function listProtectedCampaigns() {
-  return prisma.protectedCollabCampaign.findMany({ where: { ...visibleWhere, status: "OPEN", closesAt: { gt: new Date() } }, select: publicSelect, orderBy: [{ closesAt: "asc" }, { id: "asc" }], take: 100 });
+  return prisma.protectedCollabCampaign.findMany({ where: { agreement:{...visibleWhere.agreement,...previewFilter()}, status: "OPEN", closesAt: { gt: new Date() } }, select: publicSelect, orderBy: [{ closesAt: "asc" }, { id: "asc" }], take: 100 });
 }
 export async function protectedCampaign(id: string, actorId: string) {
-  const row = await prisma.protectedCollabCampaign.findFirst({ where: { id, agreement: {...visibleWhere.agreement,state:{in:["RESERVED","SETTLED"]}} }, select: { ...publicSelect, entries: { where: { userId: actorId }, select: { id: true, verifiedAt: true, walletProof: {select:{address:true,verifiedAt:true}},award:{select:{tier:true}} }, take: 1 } } });
+  const row = await prisma.protectedCollabCampaign.findFirst({ where: { id, agreement: {...visibleWhere.agreement,...previewFilter(),state:{in:["RESERVED","SETTLED"]}} }, select: { ...publicSelect, entries: { where: { userId: actorId }, select: { id: true, verifiedAt: true, walletProof: {select:{address:true,verifiedAt:true}},award:{select:{tier:true}} }, take: 1 } } });
   if (!row) fail(404, "CAMPAIGN_NOT_AVAILABLE");
   const {entries,...campaign}=row;
   return { ...campaign, entered: entries.length > 0, myEntryId: entries[0]?.id ?? null, walletProof: entries[0]?.walletProof ?? null,award:entries[0]?.award??null };
@@ -49,6 +55,7 @@ export async function protectedCampaign(id: string, actorId: string) {
 export async function registerProtectedInterest(id: string, actorId: string) {
   const pre = await prisma.protectedCollabCampaign.findFirst({ where: { id, ...visibleWhere, status: "OPEN" }, include: { agreement: { include: { community: true } } } });
   if (!pre || !pre.agreement.community) fail(404, "CAMPAIGN_NOT_AVAILABLE");
+  requireCollectorPreview(pre.agreement);
   if (!campaignIsOpen(pre.opensAt, pre.closesAt, new Date())) fail(409, "CAMPAIGN_CLOSED");
   const discordId = await linkedDiscord(prisma, actorId);
   const joinedAt = await guildMembership(pre.agreement.community.discordGuildId, discordId);
@@ -57,11 +64,13 @@ export async function registerProtectedInterest(id: string, actorId: string) {
     // Use the same lock order as reservation/cancellation and partner acceptance.
     await lockProject(tx, pre.agreement.projectId);
     await activeUser(tx, actorId);
-    const row = await tx.protectedCollabCampaign.findUnique({ where: { id }, include: { agreement: { include: { acceptance: true } } } });
+    const row = await tx.protectedCollabCampaign.findUnique({ where: { id }, include: { agreement: { include: { acceptance: true } }, collectorEligibilityPolicy:true } });
     if (!row || !row.agreement.communityId || row.status !== "OPEN" || row.agreement.state !== "RESERVED") fail(409, "CAMPAIGN_NOT_AVAILABLE");
+    requireCollectorPreview(row.agreement);
     const community = await lockCommunity(tx, row.agreement.communityId);
     await ensureIndependentPartner(tx, row.agreement.projectId, row.agreement.proposedById, community.representativeId);
     if (row.policyVersion !== PROTECTED_POLICY || row.agreement.campaignPolicy !== PROTECTED_POLICY || row.termsHash !== collabTermsHash(row.agreement) || row.agreement.acceptance?.termsHash !== row.termsHash || row.agreement.acceptance?.acceptedById !== community.representativeId) fail(409, "INVALID_CAMPAIGN_TERMS");
+    try { assertScheduledPolicy(row); } catch { fail(409,"INVALID_SCHEDULED_COLLECTOR_POLICY"); }
     if (community.discordGuildId !== pre.agreement.community?.discordGuildId || await linkedDiscord(tx, actorId) !== discordId) fail(409, "DISCORD_IDENTITY_CHANGED");
     const now = new Date();
     if (!campaignIsOpen(row.opensAt, row.closesAt, now) || now.getTime() - verifiedAt.getTime() > 30000) fail(409, "CAMPAIGN_CLOSED_OR_PROOF_STALE");
@@ -85,7 +94,9 @@ export async function registerProtectedInterest(id: string, actorId: string) {
 export async function myProtectedRegistrations(actorId:string){
  const rows=await prisma.protectedCollabEntry.findMany({
   where:{userId:actorId},
-  select:{id:true,verifiedAt:true,walletProof:{select:{address:true,verifiedAt:true}},award:{select:{tier:true}},campaign:{select:{id:true,opensAt:true,closesAt:true,status:true,recovery:{select:{reason:true}},agreement:{select:{projectId:true,communityName:true,mintChain:true,mintAddress:true,workspace:{select:{project:{select:{name:true,status:true,deletedAt:true,category:true}},sealedAllowlist:{select:{sealedAt:true}}}},community:{select:{revokedAt:true}}}}}}},
+  select:{id:true,verifiedAt:true,walletProof:{select:{address:true,verifiedAt:true}},award:{select:{tier:true}},
+    collectorAppeal:{select:{createdAt:true,resolvedAt:true,reviewReason:true}},
+    campaign:{select:{id:true,opensAt:true,closesAt:true,status:true,recovery:{select:{reason:true}},agreement:{select:{collectorTerms:true,projectId:true,communityName:true,mintChain:true,mintAddress:true,workspace:{select:{project:{select:{name:true,status:true,deletedAt:true,category:true}},sealedAllowlist:{select:{sealedAt:true}}}},community:{select:{revokedAt:true}}}}}}},
   orderBy:[{verifiedAt:"desc"},{id:"desc"}],take:101
  });
  const now=Date.now();
@@ -93,6 +104,13 @@ export async function myProtectedRegistrations(actorId:string){
   const c=row.campaign,a=c.agreement,p=a.workspace.project;
   const available=p.status==="APPROVED"&&p.category==="NFT"&&!p.deletedAt&&a.community!==null&&!a.community.revokedAt&&c.status!=="CANCELLED";
   const stage=c.recovery?"EXPIRED":c.status==="CANCELLED"?"CANCELLED":c.status==="SETTLED"?(row.award?"AWARDED":"NOT_AWARDED"):!available?"REVIEW_REQUIRED":now>=c.closesAt.getTime()?"AWAITING_SETTLEMENT":row.walletProof?"WALLET_VERIFIED":"WALLET_REQUIRED";
-  return {entryId:row.id,registeredAt:row.verifiedAt,campaignId:c.id,projectId:a.projectId,projectName:p.name,communityName:a.communityName,mintChain:a.mintChain,mintAddress:a.mintAddress,closesAt:c.closesAt,stage,available,walletProof:row.walletProof,award:row.award,sealedAt:a.workspace.sealedAllowlist?.sealedAt??null,proofAvailable:Boolean(row.award&&a.workspace.sealedAllowlist&&p.status==="APPROVED"&&p.category==="NFT"&&!p.deletedAt)};
+  const schedule=scheduledTerms(a.collectorTerms);
+  const collector=schedule ? {
+    policyHash:schedule.policyHash, requireHumanityProof:schedule.config.policy.requireHumanityProof,
+    opensAt:c.opensAt, appeal:row.collectorAppeal, enforcementActive:false,
+    canReview:collectorSchedulePreviewEnabled() && available && !a.mintChain && !a.mintAddress &&
+      c.status==="OPEN" && now>=c.opensAt.getTime() && now<c.closesAt.getTime(),
+  } : null;
+  return {collector,entryId:row.id,registeredAt:row.verifiedAt,campaignId:c.id,projectId:a.projectId,projectName:p.name,communityName:a.communityName,mintChain:a.mintChain,mintAddress:a.mintAddress,closesAt:c.closesAt,stage,available,walletProof:row.walletProof,award:row.award,sealedAt:a.workspace.sealedAllowlist?.sealedAt??null,proofAvailable:Boolean(row.award&&a.workspace.sealedAllowlist&&p.status==="APPROVED"&&p.category==="NFT"&&!p.deletedAt)};
  })};
 }

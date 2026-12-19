@@ -1,4 +1,5 @@
 "use client";
+import { scheduleRequest } from "@/lib/client-state";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -44,7 +45,7 @@ export default function WinnerCenterPage() {
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load winner results"); }
     finally { setLoading(false); }
   };
-  useEffect(() => { void load(); }, [id]);
+  useEffect(() => scheduleRequest(() => load()), [id]);
 
   const downloadWinners = async () => {
     setBusy("export"); setError(""); setMessage("");

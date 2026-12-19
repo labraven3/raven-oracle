@@ -1,4 +1,5 @@
 "use client";
+import { scheduleRequest } from "@/lib/client-state";
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -19,7 +20,7 @@ export default function ProjectDashboard() {
   const [form, setForm] = useState({ title: "", description: "", prizeName: "", prizeDescription: "", prizeQuantity: 1, winnerCount: 1, startsAt: "", endsAt: "" });
   const [tasks, setTasks] = useState<Task[]>([{ type: "X_FOLLOW", title: "", description: "", target: "", targetUrl: "", isRequired: true }]);
   const load = async () => { try { const [projectData, metadataData] = await Promise.all([api<{ project: Project }>(`/projects/${id}/manage`), api<{ metadata?: Metadata }>(`/project-metadata/${id}`)]); setProject(projectData.project); setMetadata(metadataData.metadata ?? {}); } catch (e) { setError(e instanceof Error ? e.message : "Unable to load project"); } finally { setLoading(false); } };
-  useEffect(() => { void load(); }, [id]);
+  useEffect(() => scheduleRequest(() => load()), [id]);
   const updateTask = (index: number, patch: Partial<Task>) => setTasks((items) => items.map((item, i) => i === index ? { ...item, ...patch } : item));
   const addTask = () => setTasks((items) => [...items, { type: "X_FOLLOW", title: "", description: "", target: "", targetUrl: "", isRequired: true }]);
   const createRaffle = async (event: FormEvent) => { event.preventDefault(); if (!project) return; if (form.winnerCount > form.prizeQuantity) return setMessage("Winner count cannot exceed prize quantity."); if (new Date(form.endsAt) <= new Date(form.startsAt)) return setMessage("End time must be after start time."); if (tasks.some((task) => !task.title.trim() || !task.target.trim())) return setMessage("Every task needs a title and target."); setBusy(true); setMessage(""); try { const data = await api<{ raffle: { id: string } }>(`/projects/${project.id}/raffles`, { method: "POST", body: JSON.stringify({ ...form, startsAt: new Date(form.startsAt).toISOString(), endsAt: new Date(form.endsAt).toISOString(), tasks }) }); setMessage("Raffle published successfully."); setForm({ title: "", description: "", prizeName: "", prizeDescription: "", prizeQuantity: 1, winnerCount: 1, startsAt: "", endsAt: "" }); setTasks([{ type: "X_FOLLOW", title: "", description: "", target: "", targetUrl: "", isRequired: true }]); await load(); router.push(`/raffles/${data.raffle.id}`); } catch (e) { setMessage(e instanceof Error ? e.message : "Unable to create raffle"); } finally { setBusy(false); } };

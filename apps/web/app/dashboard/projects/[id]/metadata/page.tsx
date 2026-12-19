@@ -1,4 +1,5 @@
 "use client";
+import { scheduleRequest } from "@/lib/client-state";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -102,7 +103,7 @@ export default function ProjectMetadataEditor() {
     finally { setLoading(false); }
   };
 
-  useEffect(() => { void load(); }, [id]);
+  useEffect(() => scheduleRequest(() => load()), [id]);
   const visibleFields = useMemo(() => fields[type], [type]);
 
   const save = async () => {

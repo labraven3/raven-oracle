@@ -1,4 +1,5 @@
 "use client";
+import { scheduleRequest } from "@/lib/client-state";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,7 +12,7 @@ async function api<T>(path:string,options:RequestInit={}){const headers=new Head
 const buckets=["DRAFT","SCHEDULED","ACTIVE","CLOSED","COMPLETED"] as const;type Bucket=(typeof buckets)[number];
 export default function CreatorStudioPage(){const router=useRouter();const[projects,setProjects]=useState<Project[]>([]);const[drafts,setDrafts]=useState<Record<string,Draft[]>>({});const[selected,setSelected]=useState<string|null>(null);const[bucket,setBucket]=useState<Bucket>("DRAFT");const[loading,setLoading]=useState(true);const[busy,setBusy]=useState<string|null>(null);const[error,setError]=useState("");
  const load=async()=>{setLoading(true);setError("");try{const d=await api<{projects:Project[]}>("/projects/mine");const list=d.projects??[];setProjects(list);if(!selected&&list[0])setSelected(list[0].id);const ds=await Promise.all(list.map(async p=>{try{return[p.id,(await api<{drafts:Draft[]}>(`/raffle-drafts/${p.id}`)).drafts??[]]as const}catch{return[p.id,[]]as const}}));setDrafts(Object.fromEntries(ds));}catch(e){setError(e instanceof Error?e.message:"Unable to load dashboard")}finally{setLoading(false)}};
- useEffect(()=>{void load()},[]);
+ useEffect(() => scheduleRequest(() => load()), []);
  const createRaffle=async()=>{if(!selected)return;setBusy(selected);setError("");try{const d=await api<{draftId:string}>(`/raffle-drafts/${selected}`,{method:"POST",body:JSON.stringify({title:"",description:"",prizeName:"",prizeDescription:"",prizeQuantity:1,winnerCount:1,maxEntriesPerUser:1,fairnessAlgorithmVersion:"",raffleType:"RAFFLE",startsAt:"",endsAt:"",tasks:[]})});router.push(`/dashboard/projects/${selected}/drafts/${d.draftId}`)}catch(e){setError(e instanceof Error?e.message:"Unable to create raffle draft")}finally{setBusy(null)}};
  const deleteRaffle=async(id:string)=>{if(!confirm("Delete this raffle? Completed raffles with winners are retained."))return;setBusy(id);setError("");try{await api(`/raffles/${id}`,{method:"DELETE"});await load()}catch(e){setError(e instanceof Error?e.message:"Unable to delete raffle")}finally{setBusy(null)}};
  const rows=useMemo(()=>bucket==="DRAFT"?projects.flatMap(p=>(drafts[p.id]??[]).map(d=>({kind:"draft" as const,project:p,draft:d}))):projects.flatMap(p=>p.raffles.filter(r=>r.status===bucket).map(r=>({kind:"raffle" as const,project:p,raffle:r}))),[bucket,projects,drafts]);

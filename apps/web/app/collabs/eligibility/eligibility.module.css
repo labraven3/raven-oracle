@@ -1,0 +1,46 @@
+.page {min-height:85vh; line-height:1.55; overflow-wrap:anywhere; font-variant-numeric:tabular-nums}
+.page .hero {padding:clamp(26px,5vw,60px) 0 32px; display:flex; align-items:end; gap:24px; justify-content:space-between; flex-wrap:wrap}
+.page .hero h1 {font-size:clamp(42px,6.2vw,88px); margin:0; line-height:1.02}
+.hero p {max-width:31ch; font-size:16px; color:var(--re-muted)}
+.tabs {display:flex; align-items:center; gap:clamp(14px,3vw,32px); border-bottom:1px solid var(--re-line); font-size:15px}
+.tabs a {padding:12px 0; border-bottom:3px solid transparent}
+.tabs a[aria-current] {border-bottom-color:var(--re-accent); font-weight:bold}
+.tabs span,.tag {font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.09em; color:var(--re-accent)}
+.tabs span {margin-left:auto}
+.description {padding:16px 0 28px; font-size:14px; color:var(--re-muted)}
+.grid {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.75fr); gap:clamp(22px,4vw,60px); align-items:start}
+.grid > * {min-width:0}
+.section {border-top:1px solid var(--re-line); padding:22px 0}
+.page h2 {margin:0 0 14px; font-size:clamp(22px,2.5vw,30px); line-height:1.2}
+.page h3 {font-size:18px; margin:5px 0}
+.page p,.page li,.page summary {font-size:15px}
+.page :is(button,summary) {cursor:pointer}
+.page :is(a,button,input,select,textarea,summary):focus-visible {outline:2px solid var(--re-accent); outline-offset:4px}
+.page button:disabled {opacity:.55; cursor:default}
+.page :is(label,small,dt) {display:block; font-size:14px; color:var(--re-muted)}
+.page label {margin-bottom:14px; font-weight:500}
+.page :is(select,textarea,input:not([type=checkbox])) {display:block; margin-top:6px; padding:10px; width:100%; min-width:0; border:1px solid var(--re-line); background:var(--ui-panel); color:var(--re-ink); font-size:16px; min-height:46px}
+.page input[type=checkbox] {width:17px; height:17px; vertical-align:middle; margin-right:7px; accent-color:var(--re-accent)}
+.page .action {background:var(--ui-primary); color:var(--ui-on-primary); padding:12px 18px; font-weight:600; margin:14px 0 4px; display:inline-flex; align-items:center; gap:8px; font-size:15px}
+.page :is(.section,.note) a,.note button,.text {text-decoration:underline; text-underline-offset:4px; font-size:14px}
+.page .note {padding:14px 16px; background:var(--ui-panel); border-left:3px solid var(--re-accent); margin:12px 0; font-size:14px}
+.split {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px}
+.metric {padding:14px 0; border-top:1px solid var(--re-line)}
+.metric strong {font-size:30px; font-weight:500; letter-spacing:-.035em}
+.meter {margin:10px 0; height:5px; background:var(--re-line)}
+.meter > div {height:100%; background:var(--re-accent)}
+.page .row {width:100%; display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 12px; border-top:1px solid var(--re-line); padding:15px 0; text-align:left; line-height:1.5}
+.row > * {min-width:0}
+.page button.row {display:block; padding:16px}
+.page button.row[aria-pressed=true] {background:var(--ui-panel); box-shadow:inset 3px 0 var(--re-accent)}
+.page button.row:hover {background:var(--ui-raised)}
+.page code {font-size:12px; display:block; margin:6px 0; word-break:break-all}
+.page details {margin:14px 0}
+.page textarea {resize:vertical}
+@media(max-width:760px) {
+  .grid {grid-template-columns:1fr; gap:12px}
+  .hero p {max-width:100%}
+  .page .hero {gap:14px; padding:25px 0 16px}
+  .tabs span {font-size:10px}
+  .page .split {gap:8px}
+}

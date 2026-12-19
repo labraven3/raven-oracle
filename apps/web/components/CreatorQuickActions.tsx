@@ -1,6 +1,7 @@
 "use client";
+import { useStoredValue } from "@/lib/client-state";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { API_BASE_URL } from "@/lib/api-config";
@@ -23,6 +24,10 @@ async function api<T>(path: string, options: RequestInit = {}) {
 
 export default function CreatorQuickActions() {
   const pathname = usePathname();
+  return <RouteActions key={pathname} pathname={pathname} />;
+}
+
+function RouteActions({pathname}: {pathname: string}) {
   const router = useRouter();
   const raffleMatch = pathname.match(/^\/raffles\/([^/]+)$/);
   const projectMatch = pathname.match(/^\/dashboard\/projects\/([^/]+)$/);
@@ -36,15 +41,7 @@ export default function CreatorQuickActions() {
   const [project, setProject] = useState<Project | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [authenticated, setAuthenticated] = useState(false);
-
-  useEffect(() => {
-    setAuthenticated(Boolean(localStorage.getItem("raven_token")));
-  }, [pathname]);
-
-  useEffect(() => {
-    setOpen(false); setCreator(false); setMessage(""); setTasks([]); setRaffle(null); setProject(null);
-  }, [pathname]);
+  const authenticated = Boolean(useStoredValue("raven_token"));
 
   const loadRaffleTools = async () => {
     if (!raffleId) return;

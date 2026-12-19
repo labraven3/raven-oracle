@@ -1,6 +1,7 @@
 "use client";
+import { useStoredDraft } from "@/lib/client-state";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import AdminLayout from "@/components/AdminLayout";
 import ThemeToggle from "../../../components/ThemeToggle";
@@ -31,22 +32,12 @@ const defaultLinks: CommunityLink[] = [
 ];
 
 export default function AdminCommunityLinksPage() {
-  const [links, setLinks] = useState<CommunityLink[]>(defaultLinks);
+  const [links, setLinks] = useStoredDraft<CommunityLink[]>("community_links", defaultLinks);
   const [editing, setEditing] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<Partial<CommunityLink>>({});
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    const saved = localStorage.getItem("community_links");
-    if (saved) {
-      try {
-        setLinks(JSON.parse(saved));
-      } catch {
-        setLinks(defaultLinks);
-      }
-    }
-  }, []);
 
   const saveLinks = () => {
     localStorage.setItem("community_links", JSON.stringify(links));
@@ -120,7 +111,7 @@ export default function AdminCommunityLinksPage() {
           </span>
           <h1 className="mt-2 text-5xl font-medium tracking-tight">Community Links.</h1>
           <p className="mt-3 text-sm text-zinc-600">
-            Manage community links displayed in the footer "Join our communities" section.
+            Manage community links displayed in the footer &quot;Join our communities&quot; section.
           </p>
         </div>
 

@@ -1,0 +1,181 @@
+"""Five isolated roles against the real CI API. Synthetic data only."""
+import json
+import os
+import shutil
+from pathlib import Path
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright, expect
+
+base = "http://127.0.0.1:3087"
+assert os.environ["GITHUB_ACTIONS"] == "true" and os.environ["RAVEN_COLLAB_TEST_DB"] == "disposable-ci"
+folder = Path(os.environ["RUNNER_TEMP"])
+fixture = json.loads((folder / "raven-collector-ci.json").read_text())
+output = folder / "collector-ui"
+output.mkdir(mode=0o700, exist_ok=False)
+project = fixture["projectId"]
+campaign = fixture["campaignId"]
+wpath = "/collabs/workspaces/" + project
+queue = "/admin/collabs/campaigns/" + campaign + "/collector-appeals"
+errors = []
+
+
+def visit(page, path, title):
+    response = page.goto(base + path, wait_until="domcontentloaded")
+    assert response and response.ok, path
+    expect(page.get_by_role("heading", name=title, exact=True).first).to_be_visible(timeout=15000)
+    if not path.startswith("/admin"):
+        expect(page.get_by_role("navigation", name="Primary navigation", exact=True)).to_have_count(1)
+        expect(page.locator("footer.ro-footer")).to_have_count(1)
+
+
+def capture(page, name):
+    page.evaluate("document.fonts.ready")
+    # Reset the scroll after entering form data so sticky navigation sits at the top.
+    page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
+    if page.locator("footer.ro-footer").count():
+        assert page.locator("footer.ro-footer").evaluate("""el =>
+          Math.abs(el.getBoundingClientRect().width - document.documentElement.clientWidth) < 2 &&
+          getComputedStyle(el).opacity === '1'"""), name
+    sw, vw = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+    if sw > vw + 1:
+        outside = page.evaluate("""Array.from(document.querySelectorAll("main *")).filter(el =>
+          el.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(el=>[el.tagName,el.className])""")
+        raise AssertionError((name, sw, vw, outside))
+    page.screenshot(path=str(output / f"{name}-{vw}.jpg"), type="jpeg", quality=72, full_page=True, animations="disabled")
+    print("Layout passed", name, vw, flush=True)
+
+
+def api(ctx, path, data=None, status=200):
+    r = ctx.request.fetch(base + "/api" + path, method="POST" if data is not None else "GET", data=data,
+                          max_redirects=0)
+    assert r.status == status, (path, r.status, status)
+    body = r.json()
+    assert body["success"] == (status == 200)
+    return body.get("data") if status == 200 else body.get("code")
+
+
+with sync_playwright() as pw:
+    chrome = shutil.which("google-chrome") or shutil.which("chromium")
+    browser = pw.chromium.launch(executable_path=chrome, headless=True)
+
+    def login(role, width, token=None):
+        context = browser.new_context(viewport={"width": width, "height": 844 if width == 390 else 1000},
+                                      timezone_id="Asia/Kolkata", locale="en-IN", service_workers="block")
+        context.route("**/*", lambda route: route.continue_() if urlsplit(route.request.url).netloc == "127.0.0.1:3087" else route.abort())
+        key = "raven_admin_token" if role == "reviewer" else "raven_token"
+        context.add_cookies([{"name": key, "value": token or fixture[role], "url": base, "httpOnly": True, "sameSite": "Lax"}])
+        page = context.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("dialog", lambda dialog: dialog.accept())
+        return context, page
+
+    for i, width in enumerate((1440, 390)):
+        founder, f = login("founder", width)
+        cm, m = login("cm", width)
+        partner, p = login("partner", width)
+        reviewer, a = login("reviewer", width)
+        collector, c = login("collector", width, fixture["collectors"][i]["token"])
+        visit(f, "/", "NFT raffles and whitelist collaborations")
+        expect(f.get_by_role("link", name="Open founder workspace", exact=False)).to_be_visible()
+        capture(f, "home")
+        visit(f, "/collabs", "Whitelist collaborations")
+        expect(f.get_by_role("link", name="Collector eligibility", exact=False).first).to_be_visible()
+        capture(f, "collabs")
+        visit(f, "/collabs/eligibility/founder", "Plan a preview")
+        f.get_by_label("Verified community").select_option(fixture["communityId"])
+        f.get_by_label("GTD spots").fill("2")
+        f.get_by_label("FCFS spots").fill("3")
+        f.locator('input[type="datetime-local"]').fill(f"2090-05-2{i}T14:00")
+        f.get_by_role("checkbox", name="Request humanity proof", exact=False).check()
+        expect(f.get_by_text("https://example.org", exact=True)).to_be_visible()
+        capture(f, "founder")
+        f.get_by_role("button", name="Propose preview").click()
+        expect(f.get_by_text("Proposal sent.", exact=False)).to_be_visible(timeout=12000)
+        workspace = api(founder, wpath)
+        proposed = [row for row in workspace["agreements"] if row["state"] == "PROPOSED"]
+        assert len(proposed) == 1
+        deal = proposed[0]["id"]
+        visit(m, "/collabs/eligibility/founder", "No founder projects")
+        expect(m.get_by_role("button", name="Propose preview")).to_have_count(0)
+        capture(m, "cm")
+        assert api(cm, wpath + "/proposals/" + deal + "/decision", {"decision": "RESERVE"}, 403) == "COLLAB_FORBIDDEN"
+        api(cm, queue, status=401)
+        visit(p, "/collabs/partner", "Community inbox")
+        accept = p.get_by_role("button", name="Accept exact terms")
+        expect(accept).to_have_count(1)
+        expect(p.get_by_text("Policy hash " + proposed[0]["collectorTerms"]["policyHash"]).first).to_be_visible()
+        capture(p, "partner")
+        accept.click()
+        expect(p.get_by_text("Terms accepted.", exact=False)).to_be_visible()
+        f.get_by_role("button", name="Refresh records").click()
+        f.get_by_role("button", name="Reserve preview and lock policy").click()
+        expect(f.get_by_text("Preview reserved.", exact=False)).to_be_visible()
+        locked = next(row for row in api(founder, wpath)["agreements"] if row["id"] == deal)
+        assert locked["state"] == "RESERVED" and locked["campaign"]["collectorEligibilityPolicy"]["lockedAt"]
+        assert locked["collectorTerms"]["policyHash"] == locked["campaign"]["collectorEligibilityPolicy"]["policyHash"]
+        visit(c, "/collabs/eligibility", "Pending review")
+        expect(c.get_by_text("Verified", exact=True)).to_be_visible()
+        c.get_by_text("My entry and policy", exact=True).click()
+        expect(c.get_by_text(campaign, exact=True)).to_be_visible()
+        c.get_by_text("My entry and policy", exact=True).click()
+        capture(c, "collector")
+        reason = "Disposable review request for this entry."
+        c.get_by_role("textbox", name="What should the reviewer check?").fill(reason)
+        c.get_by_role("button", name="Submit appeal").click()
+        expect(c.get_by_text("Appeal submitted", exact=True)).to_be_visible()
+        assert reason not in json.dumps(api(founder, wpath))
+        assert reason not in json.dumps(api(cm, wpath))
+        api(collector, queue, status=401)
+        api(partner, queue, status=401)
+        api(founder, queue, status=401)
+        m.goto(base + "/admin/collector-appeals")
+        expect(m).to_have_url(base + "/admin/login")
+        visit(a, "/admin/collab-readiness", "Collab readiness")
+        toggle = a.get_by_role("button", name="Toggle administration navigation")
+        expect(toggle).to_have_attribute("aria-expanded", "true" if width >= 1024 else "false")
+        expect(a.get_by_text("Feature configuration", exact=True)).to_be_visible()
+        capture(a, "reviewer")
+        appeals = api(reviewer, queue)["appeals"]
+        assert len(appeals) == 1 and appeals[0]["entryId"] == fixture["collectors"][i]["entryId"]
+        review = queue + "/" + appeals[0]["entryId"] + "/review"
+        if width < 1024:
+            toggle.click()
+        a.get_by_role("link", name="Collector Appeals", exact=False).click()
+        expect(a.get_by_role("heading", name="Collector appeals", exact=True)).to_be_visible()
+        expect(toggle).to_have_attribute("aria-expanded", "true" if width >= 1024 else "false")
+        field = a.get_by_role("textbox", name="Campaign ID", exact=True)
+        open_queue = a.get_by_role("button", name="Open queue", exact=True)
+        field.fill("invalid")
+        expect(open_queue).to_be_disabled()
+        field.fill(campaign)
+        open_queue.click()
+        expect(a.get_by_text(reason, exact=True)).to_be_visible()
+        field.fill("")
+        expect(a.get_by_text(reason, exact=True)).to_have_count(0)
+        field.fill(campaign)
+        open_queue.click()
+        expect(a.get_by_text("Humanity verification unavailable", exact=True)).to_be_visible()
+        confirm = a.get_by_role("button", name="Recheck and close appeal")
+        note = a.get_by_role("textbox", name="Explanation for the collector")
+        note.fill("short")
+        expect(confirm).to_be_disabled()
+        rationale = "Rechecked ownership. External evidence remains unavailable."
+        note.fill(rationale)
+        capture(a, "appeals")
+        with a.expect_response(lambda r: r.url == base + "/api" + review and r.request.method == "POST") as action:
+            confirm.click()
+        assert action.value.request.post_data_json == {"reason": rationale}
+        result = action.value.json()["data"]
+        expect(a.get_by_text("Review recorded. New advisory result · Pending review", exact=True)).to_be_visible()
+        expect(a.get_by_text("No open appeals.", exact=True)).to_be_visible()
+        api(reviewer, review, {"reason": rationale}, status=409)
+        assert result["decision"]["status"] == "pending_review" and result["enforcementActive"] is False
+        assert not api(reviewer, queue)["appeals"]
+        c.reload()
+        expect(c.get_by_text("Appeal reviewed", exact=True)).to_be_visible()
+        expect(c.get_by_text(rationale, exact=False)).to_be_visible()
+        print("Real API passed", width, "founder, CM, partner, collector, independent reviewer", flush=True)
+        for context in (collector, reviewer, partner, cm, founder):
+            context.close()
+    browser.close()
+    assert not errors, errors

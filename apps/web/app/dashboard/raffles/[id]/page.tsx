@@ -1,4 +1,5 @@
 "use client";
+import { scheduleRequest } from "@/lib/client-state";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -84,9 +85,7 @@ export default function CreatorRaffleOperations() {
     }
   };
 
-  useEffect(() => {
-    void load();
-  }, [id]);
+  useEffect(() => scheduleRequest(() => load()), [id]);
 
   const counts = useMemo(
     () =>
