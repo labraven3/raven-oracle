@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
 import { CollabError,lockProject,activeUser } from "./workspace.service.js";
@@ -20,6 +21,9 @@ export async function reviewMintTarget(projectId:string,adminId:string,input:{ch
       if(old.chain!==input.chain||old.address!==address)throw new CollabError(409,"MINT_TARGET_LOCKED");
       return {chain:old.chain,address:old.address,reviewedAt:old.reviewedAt};
     }
+    // The project lock serializes this check with preview proposal and reservation.
+    if(await tx.collabAgreement.findFirst({where:{projectId,state:{in:["PROPOSED","RESERVED"]},NOT:{collectorTerms:{equals:Prisma.DbNull}}},select:{id:true}}))
+      throw new CollabError(409,"RESOLVE_COLLECTOR_PREVIEWS_FIRST");
     if(await tx.collabMintTarget.findUnique({where:{chain_address:{chain:input.chain,address}}}))throw new CollabError(409,"MINT_TARGET_ALREADY_BOUND");
     const target=await tx.collabMintTarget.create({data:{projectId,chain:input.chain,address,reviewedById:adminId}});
     await tx.auditLog.create({data:{actorUserId:adminId,action:"ADMIN_ACTION",entityType:"CollabWorkspace",entityId:projectId,summary:"Manually reviewed mint target locked",metadata:{chain:target.chain,address,verificationNote:input.verificationNote}}});

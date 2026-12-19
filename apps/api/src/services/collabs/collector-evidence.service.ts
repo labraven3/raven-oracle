@@ -3,7 +3,7 @@ import { assertScheduledPolicy } from "./collector-schedule-policy.js";
 import { collabTermsHash } from "./partner-policy.js";
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
-import { activeUser, CollabError, lockProject } from "./workspace.service.js";
+import { activeUser, requireCollectorPreview, CollabError, lockProject } from "./workspace.service.js";
 import { hashCollectorEligibilityConfig, parseCollectorEligibilityConfig } from "./collector-eligibility-policy.js";
 import { ASSESSMENT_TTL_MS, COLLECTOR_EVIDENCE_VERSION, collectorAppealInput, collectorReviewInput, evaluateFreshCollectorEvidence, validateStoredCollectorWallet, type CollectorEvidenceBundle } from "./collector-evidence-policy.js";
 
@@ -20,6 +20,7 @@ async function context(tx: Tx, campaignId: string) {
     agreement: { include: { community: true, acceptance:true } }, collectorEligibilityPolicy: true, drawSnapshot: { select: { campaignId: true } },
   } });
   if (!campaign || campaign.agreement.projectId !== initial.agreement.projectId) fail(404, "CAMPAIGN_NOT_AVAILABLE");
+  requireCollectorPreview(campaign.agreement);
   if (campaign.status !== "OPEN" || campaign.agreement.state !== "RESERVED" || !campaign.agreement.community ||
       campaign.agreement.community.revokedAt || campaign.drawSnapshot || new Date() < campaign.opensAt || new Date() >= campaign.closesAt)
     fail(409, "COLLECTOR_REVIEW_WINDOW_CLOSED");
@@ -56,11 +57,12 @@ async function requireApprovedReviewer(tx: Tx, actorId: string) {
 async function requireIndependentReviewer(tx: Tx, ctx: Context, actorId: string) {
   await requireApprovedReviewer(tx, actorId);
   const a = ctx.campaign.agreement;
-  const [insider, member] = await Promise.all([
+  const [insider, member, entrant] = await Promise.all([
     tx.collabInsider.findUnique({ where: { projectId_userId: { projectId: a.projectId, userId: actorId } } }),
     tx.collabMembership.findUnique({ where: { projectId_userId: { projectId: a.projectId, userId: actorId } } }),
+    tx.protectedCollabEntry.findUnique({where:{campaignId_userId:{campaignId:ctx.campaign.id,userId:actorId}},select:{id:true}}),
   ]);
-  if (insider || member || a.proposedById === actorId || a.community?.representativeId === actorId)
+  if (entrant || insider || member || a.proposedById === actorId || a.community?.representativeId === actorId)
     fail(403, "COLLECTOR_REVIEWER_CONFLICT");
 }
 
@@ -95,7 +97,7 @@ async function assess(tx: Tx, ctx: Context, entry: Entry) {
   });
   const evidence: CollectorEvidenceBundle = {
     walletOwnership: { ...provenance("protected-wallet-proof"), state: identityCurrent ? wallet : "unavailable" },
-    duplicateEntry: { ...provenance("protected-entry-and-award-constraints"), state: previousAward ? "confirmed" : identityCurrent && wallet === "verified" ? "no_confirmed_abuse" : "unavailable" },
+    duplicateEntry: { ...provenance("protected-entry-and-award-constraints"), state: previousAward ? "prior_project_award" : identityCurrent && wallet === "verified" ? "no_confirmed_abuse" : "unavailable" },
     // Honest absence, not a simulated verifier or a clearance result.
     humanity: { ...provenance("unconfigured", "none"), state: "unavailable" },
     automationAbuse: { ...provenance("unconfigured", "none"), state: "unavailable" },

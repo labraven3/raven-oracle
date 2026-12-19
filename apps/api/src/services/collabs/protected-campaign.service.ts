@@ -1,7 +1,7 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
-import { CollabError, lockProject, activeUser, lockCommunity, ensureIndependentPartner } from "./workspace.service.js";
+import { collectorSchedulePreviewEnabled, requireCollectorPreview, CollabError, lockProject, activeUser, lockCommunity, ensureIndependentPartner } from "./workspace.service.js";
 import { collabTermsHash } from "./partner-policy.js";
 import { assertScheduledPolicy } from "./collector-schedule-policy.js";
 import { PROTECTED_POLICY, campaignIsOpen, joinedBeforeCutoff, participantAllowed } from "./protected-policy.js";
@@ -37,12 +37,17 @@ const publicSelect = {
   _count: { select: { entries: true } },
 } satisfies Prisma.ProtectedCollabCampaignSelect;
 
+function previewFilter() {
+  return collectorSchedulePreviewEnabled()
+    ? { OR: [{collectorTerms:{equals:Prisma.DbNull}}, {mintChain:null,mintAddress:null}] }
+    : { collectorTerms:{equals:Prisma.DbNull} };
+}
 const visibleWhere = { agreement: { state: "RESERVED" as const, community: { revokedAt: null }, workspace: { project: { status: "APPROVED" as const, category: "NFT" as const, deletedAt: null } } } };
 export async function listProtectedCampaigns() {
-  return prisma.protectedCollabCampaign.findMany({ where: { ...visibleWhere, status: "OPEN", closesAt: { gt: new Date() } }, select: publicSelect, orderBy: [{ closesAt: "asc" }, { id: "asc" }], take: 100 });
+  return prisma.protectedCollabCampaign.findMany({ where: { agreement:{...visibleWhere.agreement,...previewFilter()}, status: "OPEN", closesAt: { gt: new Date() } }, select: publicSelect, orderBy: [{ closesAt: "asc" }, { id: "asc" }], take: 100 });
 }
 export async function protectedCampaign(id: string, actorId: string) {
-  const row = await prisma.protectedCollabCampaign.findFirst({ where: { id, agreement: {...visibleWhere.agreement,state:{in:["RESERVED","SETTLED"]}} }, select: { ...publicSelect, entries: { where: { userId: actorId }, select: { id: true, verifiedAt: true, walletProof: {select:{address:true,verifiedAt:true}},award:{select:{tier:true}} }, take: 1 } } });
+  const row = await prisma.protectedCollabCampaign.findFirst({ where: { id, agreement: {...visibleWhere.agreement,...previewFilter(),state:{in:["RESERVED","SETTLED"]}} }, select: { ...publicSelect, entries: { where: { userId: actorId }, select: { id: true, verifiedAt: true, walletProof: {select:{address:true,verifiedAt:true}},award:{select:{tier:true}} }, take: 1 } } });
   if (!row) fail(404, "CAMPAIGN_NOT_AVAILABLE");
   const {entries,...campaign}=row;
   return { ...campaign, entered: entries.length > 0, myEntryId: entries[0]?.id ?? null, walletProof: entries[0]?.walletProof ?? null,award:entries[0]?.award??null };
@@ -50,6 +55,7 @@ export async function protectedCampaign(id: string, actorId: string) {
 export async function registerProtectedInterest(id: string, actorId: string) {
   const pre = await prisma.protectedCollabCampaign.findFirst({ where: { id, ...visibleWhere, status: "OPEN" }, include: { agreement: { include: { community: true } } } });
   if (!pre || !pre.agreement.community) fail(404, "CAMPAIGN_NOT_AVAILABLE");
+  requireCollectorPreview(pre.agreement);
   if (!campaignIsOpen(pre.opensAt, pre.closesAt, new Date())) fail(409, "CAMPAIGN_CLOSED");
   const discordId = await linkedDiscord(prisma, actorId);
   const joinedAt = await guildMembership(pre.agreement.community.discordGuildId, discordId);
@@ -60,6 +66,7 @@ export async function registerProtectedInterest(id: string, actorId: string) {
     await activeUser(tx, actorId);
     const row = await tx.protectedCollabCampaign.findUnique({ where: { id }, include: { agreement: { include: { acceptance: true } }, collectorEligibilityPolicy:true } });
     if (!row || !row.agreement.communityId || row.status !== "OPEN" || row.agreement.state !== "RESERVED") fail(409, "CAMPAIGN_NOT_AVAILABLE");
+    requireCollectorPreview(row.agreement);
     const community = await lockCommunity(tx, row.agreement.communityId);
     await ensureIndependentPartner(tx, row.agreement.projectId, row.agreement.proposedById, community.representativeId);
     if (row.policyVersion !== PROTECTED_POLICY || row.agreement.campaignPolicy !== PROTECTED_POLICY || row.termsHash !== collabTermsHash(row.agreement) || row.agreement.acceptance?.termsHash !== row.termsHash || row.agreement.acceptance?.acceptedById !== community.representativeId) fail(409, "INVALID_CAMPAIGN_TERMS");

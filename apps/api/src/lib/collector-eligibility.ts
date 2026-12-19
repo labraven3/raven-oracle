@@ -11,11 +11,11 @@ export type CollectorPolicy = Readonly<{ requireHumanityProof: boolean }>;
 export type CollectorEvidence = Readonly<{
   walletOwnership: ProofState;
   humanity: ProofState;
-  duplicateEntry: AbuseState;
+  duplicateEntry: AbuseState | "prior_project_award";
   automationAbuse: AbuseState;
 }>;
 export type Reason =
-  | "DUPLICATE_ENTRY" | "CONFIRMED_AUTOMATION_ABUSE"
+  | "PRIOR_PROJECT_AWARD" | "DUPLICATE_ENTRY" | "CONFIRMED_AUTOMATION_ABUSE"
   | "WALLET_PROOF_REQUIRED" | "WALLET_VERIFIER_UNAVAILABLE"
   | "HUMANITY_PROOF_REQUIRED" | "HUMANITY_VERIFIER_UNAVAILABLE"
   | "DUPLICATE_REVIEW_REQUIRED" | "AUTOMATION_REVIEW_REQUIRED";
@@ -31,7 +31,8 @@ export function evaluateCollectorEligibility(
 ): CollectorDecision {
   const blocked: Reason[] = [];
   const pending: Reason[] = [];
-  if (evidence.duplicateEntry === "confirmed") blocked.push("DUPLICATE_ENTRY");
+  if (evidence.duplicateEntry === "prior_project_award") blocked.push("PRIOR_PROJECT_AWARD");
+  else if (evidence.duplicateEntry === "confirmed") blocked.push("DUPLICATE_ENTRY");
   else if (evidence.duplicateEntry !== "no_confirmed_abuse") pending.push("DUPLICATE_REVIEW_REQUIRED");
   if (evidence.automationAbuse === "confirmed") blocked.push("CONFIRMED_AUTOMATION_ABUSE");
   else if (evidence.automationAbuse !== "no_confirmed_abuse") pending.push("AUTOMATION_REVIEW_REQUIRED");

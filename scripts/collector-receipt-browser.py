@@ -26,6 +26,14 @@ with sync_playwright() as pw:
             route.abort()
         elif url.path == endpoint:
             route.fulfill(json={"success": True, "data": receipt})
+        elif url.path == "/api/collabs/partner/inbox":
+            route.fulfill(json={"success": True, "data": [{
+                "id": campaign, "projectId": campaign, "state": "PROPOSED", "gtd": 2, "fcfs": 1,
+                "workspace": {"project": {"name": "Partner fixture"}}, "communityName": "Test community",
+                "termsHash": "a"*64, "campaignPolicy": "raven-protected-v1",
+                "collectorTerms": {"opensAt": fixtures["advisory"]["opensAt"], "policyHash": "b"*64,
+                                   "config": {"policy": {"requireHumanityProof": True}}}
+            }]})
         elif url.path.startswith("/api/"):
             route.fulfill(status=404, json={"success": False})
         else:
@@ -50,7 +58,17 @@ with sync_playwright() as pw:
                 expect(status).to_contain_text("independently obtained witness key")
             page.get_by_placeholder("64 hex characters", exact=False).fill(fixtures["key"])
             button.click()
-            expect(status).to_contain_text("Verification failed" if kind == "tampered" else "draw results verified")
+            expect(status).to_contain_text("Verification failed" if kind == "tampered" else "original ranking verified")
+            if kind != "tampered":
+                expect(status).to_contain_text("private exclusions remain unverified")
         print("Passed public receipt browser case", kind)
+    page.goto(origin + "/collabs/partner")
+    expect(page.get_by_text("Advisory preview only")).to_be_visible()
+    expect(page.get_by_text("Humanity proof requested", exact=False)).to_be_visible()
+    expect(page.get_by_text("Policy hash " + "b"*64)).to_be_visible()
+    print("Passed partner schedule disclosure")
+    page.goto(origin + "/raffles/" + campaign + "/winners?google=connected&error=fixture&keep=yes#list")
+    expect(page).to_have_url(origin + "/raffles/" + campaign + "/winners?keep=yes#list")
+    print("Passed callback cleanup on failed winners load")
     browser.close()
     assert not errors, errors

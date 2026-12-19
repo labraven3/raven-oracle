@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
-import { CollabError, lockProject, activeUser, lockCommunity, ensureIndependentPartner } from "./workspace.service.js";
+import { requireCollectorPreview, CollabError, lockProject, activeUser, lockCommunity, ensureIndependentPartner } from "./workspace.service.js";
 import { campaignIsOpen, participantAllowed } from "./protected-policy.js";
 import { collabTermsHash } from "./partner-policy.js";
 import { assertScheduledPolicy } from "./collector-schedule-policy.js";
@@ -15,6 +15,7 @@ async function context(tx:Tx,campaignId:string,userId:string,projectId:string) {
   const entry=await tx.protectedCollabEntry.findUnique({where:{campaignId_userId:{campaignId,userId}},include:{campaign:{include:{agreement:{include:{acceptance:true}},collectorEligibilityPolicy:true}},walletProof:true}});
   if(!entry)fail(403,"REGISTER_FIRST");
   const c=entry.campaign, a=c.agreement;
+  requireCollectorPreview(a);
   if(a.projectId!==projectId||!a.communityId||a.state!=="RESERVED"||c.status!=="OPEN"||!campaignIsOpen(c.opensAt,c.closesAt,new Date()))fail(409,"CAMPAIGN_NOT_OPEN");
   const community=await lockCommunity(tx,a.communityId);
   await ensureIndependentPartner(tx,projectId,a.proposedById,community.representativeId);

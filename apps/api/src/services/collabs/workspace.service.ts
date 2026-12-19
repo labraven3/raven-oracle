@@ -123,6 +123,13 @@ export function collectorSchedulePreviewEnabled() {
   // Keep the preview isolated from live workers and production.
   return env.COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED === "true" && env.NODE_ENV !== "production" && env.COLLAB_SNAPSHOT_ENABLED !== "true" && env.COLLAB_EVIDENCE_ENABLED !== "true" && env.COLLAB_SETTLEMENT_ENABLED !== "true";
 }
+// Preview agreements must remain unbound so they always have a safe release
+// path. Checked again under the project lock on each participating write.
+export function requireCollectorPreview(a: { collectorTerms: unknown; mintChain: string | null; mintAddress: string | null }) {
+  if (a.collectorTerms == null) return;
+  if (!collectorSchedulePreviewEnabled()) fail(503,"COLLECTOR_SCHEDULE_PREVIEW_DISABLED");
+  if (a.mintChain || a.mintAddress) fail(409,"COLLECTOR_PREVIEW_REQUIRES_UNBOUND_PROJECT");
+}
 type Proposal = { requestId: string; communityId: string; gtd: number; fcfs: number; collector?: unknown };
 export async function propose(projectId: string, actorId: string, input: Proposal) {
   return prisma.$transaction(async tx => {
@@ -143,6 +150,7 @@ export async function propose(projectId: string, actorId: string, input: Proposa
     const community = await lockCommunity(tx, input.communityId);
     await ensureIndependentPartner(tx, projectId, actorId, community.representativeId);
     const target=await tx.collabMintTarget.findUnique({where:{projectId}});
+    if (schedule && target) fail(409,"COLLECTOR_PREVIEW_REQUIRES_UNBOUND_PROJECT");
     const created = await tx.collabAgreement.create({ data: { projectId, proposedById: actorId, requestId:input.requestId, communityId:input.communityId, gtd:input.gtd, fcfs:input.fcfs, ...(schedule ? {collectorTerms:schedule} : {}), communityName: community.name, communityUrl: community.officialUrl, campaignPolicy: PROTECTED_POLICY, mintChain:target?.chain??null, mintAddress:target?.address??null } });
     await audit(tx, projectId, actorId, "Verified community collaboration proposed", { agreementId: created.id, communityId: community.id, termsHash: collabTermsHash(created) });
     return created;
@@ -166,7 +174,8 @@ export async function decide(projectId: string, agreementId: string, actorId: st
       const acceptance = await tx.collabAcceptance.findUnique({ where: { agreementId } });
       if (!acceptance || acceptance.acceptedById !== community.representativeId || acceptance.termsHash !== collabTermsHash(agreement)) fail(409, "PARTNER_ACCEPTANCE_REQUIRED");
       if (agreement.state === "RESERVED") return agreement;
-      if (schedule && !collectorSchedulePreviewEnabled()) fail(503,"COLLECTOR_SCHEDULE_PREVIEW_DISABLED");
+      requireCollectorPreview(agreement);
+      if (schedule && await tx.collabMintTarget.findUnique({where:{projectId}})) fail(409,"COLLECTOR_PREVIEW_REQUIRES_UNBOUND_PROJECT");
       if (schedule && (automatic || Date.parse(schedule.opensAt) <= Date.now() || acceptance.acceptedAt >= new Date(schedule.opensAt))) fail(409,"COLLECTOR_OPENING_PASSED");
       if (agreement.campaignPolicy !== PROTECTED_POLICY) fail(409, "NEW_PROTECTED_TERMS_REQUIRED");
       const offer=agreement.offerId?await tx.collabOffer.findUnique({where:{id:agreement.offerId}}):null;

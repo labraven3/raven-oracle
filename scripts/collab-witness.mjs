@@ -1,6 +1,6 @@
 // Run on an independently controlled host with an independent clock and key.
 // Node 22+. No dependencies. Never run with Raven's application credentials.
-import { createPrivateKey,createPublicKey,sign,createHash } from "node:crypto";
+import { createPrivateKey,createPublicKey,sign,verify,createHash } from "node:crypto";
 import { mkdir,readFile,writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -90,6 +90,19 @@ export async function recordObservation(item,r,key,dir) {
   await writeFile(path,JSON.stringify(record),{flag:"wx",mode:0o600});
 }
 
+// A previous observation is a pin, not permission to skip a different queue
+// entry or to report a corrupt local record as healthy. Never overwrite it.
+export function checkRecordedObservation(item,record,key) {
+  if (!exact(record,"beaconRound campaignId receiptHash signature witnessedAt") ||
+      record.campaignId!==item.campaignId || record.receiptHash!==item.receiptHash ||
+      record.beaconRound!==item.beaconRound || !matches(/^[0-9a-f]{128}$/,record.signature) ||
+      time(record.witnessedAt)<time(item.frozenAt) || time(record.witnessedAt)>time(item.beaconAt)-300000 ||
+      time(record.witnessedAt)>Date.now()) throw Error("Conflicting witness record");
+  const message=["raven-independent-witness-v1",record.campaignId,record.receiptHash,record.beaconRound,record.witnessedAt];
+  if(!verify(null,Buffer.from(JSON.stringify(message)),key,Buffer.from(record.signature,"hex")))
+    throw Error("Invalid stored witness signature");
+}
+
 async function main() {
   const api=new URL(process.env.RAVEN_PUBLIC_API??"");
   if(api.protocol!=="https:"||api.username||api.password)throw Error("HTTPS Raven API required");
@@ -102,9 +115,13 @@ async function main() {
   console.log("Independent witness public key:",keyHex);
   async function readApi(path){const res=await fetch(base+path,{signal:AbortSignal.timeout(10000),redirect:"error",cache:"no-store"});if(!res.ok)throw Error("Public API unavailable");const j=await res.json();if(!j.success)throw Error("Public API error");return j.data;}
   async function observe(item){
-   if(!uuid.test(item.campaignId)||!hex.test(item.receiptHash))return;
+   if(!matches(uuid,item.campaignId)||!matches(hex,item.receiptHash))throw Error("Invalid witness queue item");
    const path=join(dir,item.campaignId.toLowerCase()+".json");
-   try{await readFile(path);return;}catch(e){if(e.code!=="ENOENT")throw e;}
+   try{
+     const saved=JSON.parse(await readFile(path,"utf8"));
+     checkRecordedObservation(item,saved,createPublicKey(key));
+     return;
+   }catch(e){if(e.code!=="ENOENT")throw e;}
    const r=await readApi("/collabs/proofs/"+item.campaignId);
    await recordObservation(item,r,key,dir);
   }

@@ -4,7 +4,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkObservation, recordObservation } from "./collab-witness.mjs";
+import { checkObservation, checkRecordedObservation, recordObservation } from "./collab-witness.mjs";
 import { verifyReceipt } from "../apps/web/lib/draw-receipt.ts";
 import { buildSnapshot, fixedBeaconPlan, QUICKNET } from "../apps/api/src/services/collabs/snapshot-policy.ts";
 import { parseCollectorSchedule } from "../apps/api/src/services/collabs/collector-schedule-policy.ts";
@@ -84,6 +84,11 @@ for (const scheduled of [false,true]) {
       const path=join(dir,campaignId+".json"), before=await readFile(path,"utf8");
       const target={...item,frozenAt:new Date(item.frozenAt),beaconAt:new Date(item.beaconAt)};
       assert.ok(verifyWitness(target,JSON.parse(before),key));
+      const saved=JSON.parse(before);
+      checkRecordedObservation(item,saved,witness.publicKey);
+      assert.throws(()=>checkRecordedObservation({...item,receiptHash:"b".repeat(64)},saved,witness.publicKey));
+      assert.throws(()=>checkRecordedObservation(item,{...saved,signature:"0".repeat(128)},witness.publicKey));
+      assert.throws(()=>checkRecordedObservation(item,{},witness.publicKey));
       const other=fixture(!scheduled,Date.parse(r.closesAt));
       await assert.rejects(recordObservation(other.item,other.r,witness.privateKey,dir),{code:"EEXIST"});
       assert.equal(await readFile(path,"utf8"),before);
@@ -107,7 +112,9 @@ for (const scheduled of [false,true]) {
 
   test(kind+" checks independent key, real Quicknet round 42, ranking and settlement",()=>{
     const r=settled(scheduled);
-    assert.equal(verifyReceipt(r,campaignId,key),"verified");
+    assert.equal(verifyReceipt(r,campaignId,key),"draw-only");
+    assert.equal(verifyReceipt({...r,stage:"UNAVAILABLE"},campaignId,key),"unavailable");
+    assert.equal(verifyReceipt({...r,stage:"SNAPSHOT_FROZEN",internalAwardsIssued:false,settlement:null},campaignId,key),"draw-only");
     assert.equal(verifyReceipt(r,campaignId),"untrusted-key");
     assert.equal(verifyReceipt(r,campaignId,"0".repeat(64)),"invalid");
     for(const mutate of [
@@ -122,7 +129,8 @@ for (const scheduled of [false,true]) {
     }
     const loser=candidates.find(c=>!r.settlement.awards.some(a=>a.entryId===c.id));
     r.settlement.excludedEntryIds=[loser.id];
-    assert.equal(verifyReceipt(r,campaignId,key),"private-exclusions");
+    assert.equal(verifyReceipt(r,campaignId,key),"draw-only");
+    assert.equal(verifyReceipt(r,campaignId),"untrusted-key");
   });
 }
 

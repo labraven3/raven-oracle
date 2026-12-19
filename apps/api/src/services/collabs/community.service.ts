@@ -1,5 +1,5 @@
 import { prisma } from "../../lib/prisma.js";
-import { CollabError, lockProject, activeUser, lockCommunity, ensureIndependentPartner } from "./workspace.service.js";
+import { requireCollectorPreview, CollabError, lockProject, activeUser, lockCommunity, ensureIndependentPartner } from "./workspace.service.js";
 import { collabTermsHash } from "./partner-policy.js";
 import { scheduledTerms } from "./collector-schedule-policy.js";
 
@@ -51,6 +51,7 @@ export async function acceptProposal(userId: string, projectId: string, agreemen
     const community = await lockCommunity(tx, agreement.communityId);
     if (community.representativeId !== userId) fail(403, "PARTNER_REQUIRED");
     await ensureIndependentPartner(tx, projectId, agreement.proposedById, userId);
+    requireCollectorPreview(agreement);
     const termsHash = collabTermsHash(agreement);
     if (expectedHash !== termsHash) fail(409, "TERMS_HASH_MISMATCH");
     if (agreement.state === "CANCELLED") fail(409, "AGREEMENT_CANCELLED");

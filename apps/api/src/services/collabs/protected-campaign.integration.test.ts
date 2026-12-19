@@ -13,7 +13,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
   const { provisionWorkspace, initializePools, changeMember, propose, decide } = await import("./workspace.service.js");
   const { verifyCommunity, acceptProposal } = await import("./community.service.js");
   const { collabTermsHash } = await import("./partner-policy.js");
-  const { registerProtectedInterest,myProtectedRegistrations } = await import("./protected-campaign.service.js");
+  const { registerProtectedInterest,myProtectedRegistrations,listProtectedCampaigns,protectedCampaign } = await import("./protected-campaign.service.js");
   const { issueWalletChallenge, confirmWalletProof } = await import("./wallet-proof.service.js");
   const { freezeProtectedSnapshot, readPublicDrawReceipt } = await import("./snapshot.service.js");
   const { walletChallengeMessage } = await import("./wallet-proof-policy.js");
@@ -168,6 +168,11 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,founder.id,{reason:"Not a reviewer"}),/COLLECTOR_REVIEWER_REQUIRED/);
     await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,cm.id,{reason:"Not a reviewer"}),/COLLECTOR_REVIEWER_REQUIRED/);
     await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,outsider.id,{reason:"Not a reviewer"}),/COLLECTOR_REVIEWER_REQUIRED/);
+    // A platform reviewer who also registered may neither see nor review a competitor.
+    await prisma.user.update({where:{id:outsider.id},data:{role:"ADMIN",isAdminApproved:true}});
+    await assert.rejects(listCollectorAppeals(campaign.id,outsider.id),/COLLECTOR_REVIEWER_CONFLICT/);
+    await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,outsider.id,{reason:"Competing registrant"}),/COLLECTOR_REVIEWER_CONFLICT/);
+    await prisma.user.update({where:{id:outsider.id},data:{role:"USER",isAdminApproved:false}});
     assert.equal((await listCollectorAppeals(campaign.id,independent.id)).appeals.length,1);
     await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,independent.id,{reason:"Forced approval",status:"eligible"}));
     await assert.rejects(resolveCollectorAppeal(campaign.id,randomUUID(),independent.id,{reason:"Check wrong entry"}),/COLLECTOR_APPEAL_NOT_FOUND/);
@@ -240,6 +245,9 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await assert.rejects(propose(project.id,founder.id,{...scheduledInput,collector:{...scheduledInput.collector,opensAt:new Date(future.getTime()+1).toISOString()}}),/REQUEST_ID_CONFLICT/);
     assert.equal((await partnerInbox(partner.id)).find(x=>x.id===scheduled.id)?.termsHash,collabTermsHash(scheduled));
     await assert.rejects(acceptProposal(partner.id,project.id,scheduled.id,collabTermsHash({...scheduled,collectorTerms:null})),/TERMS_HASH_MISMATCH/);
+    env.COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED="false";
+    await assert.rejects(acceptProposal(partner.id,project.id,scheduled.id,collabTermsHash(scheduled)),/COLLECTOR_SCHEDULE_PREVIEW_DISABLED/);
+    env.COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED="true";
     await acceptProposal(partner.id,project.id,scheduled.id,collabTermsHash(scheduled));
     await assert.rejects(prisma.collabAgreement.update({where:{id:scheduled.id},data:{collectorTerms:{...parseCollectorSchedule(scheduledInput.collector),opensAt:new Date(future.getTime()+1).toISOString()}}}));
     env.COLLAB_SNAPSHOT_ENABLED="true";
@@ -254,7 +262,14 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await assert.rejects(registerProtectedInterest(planned.id,participant.id),/CAMPAIGN_CLOSED/);
     await assert.rejects(upsertCollectorEligibilityPolicy(founder.id,planned.id,config),/COLLECTOR_POLICY_IMMUTABLE/);
     await assert.rejects(prisma.collectorEligibilityPolicy.update({where:{campaignId:planned.id},data:{policyHash:"0".repeat(64)}}));
+    await assert.rejects(reviewMintTarget(project.id,admin.id,{chain:"eip155:8453",address:Wallet.createRandom().address,verificationNote:"Preview lock fixture"}),/RESOLVE_COLLECTOR_PREVIEWS_FIRST/);
+    assert.ok((await listProtectedCampaigns()).some(c=>c.id===planned.id));
+    env.COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED="false";
+    assert.ok(!(await listProtectedCampaigns()).some(c=>c.id===planned.id));
+    await assert.rejects(protectedCampaign(planned.id,participant.id),/CAMPAIGN_NOT_AVAILABLE/);
+    await assert.rejects(registerProtectedInterest(planned.id,participant.id),/COLLECTOR_SCHEDULE_PREVIEW_DISABLED/);
     await decide(project.id,scheduled.id,founder.id,"CANCEL");
+    env.COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED="true";
     // Scheduled closed disposable fixture, with a real signed wallet proof and
     // no fabricated provider clearance. Missing evidence is pending and does
     // not change the legacy draw candidate list.
@@ -286,6 +301,8 @@ test("protected campaign transaction, partner approval, registration and rollbac
     assert.ok(!JSON.stringify(published).includes(participant.id));
     env.COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED="false";
     assert.ok(!(await pendingWitnessReceipts()).some(row=>row.campaignId===closed.c.id));
+    await assert.rejects(issueWalletChallenge(closed.c.id,participant.id,address),/COLLECTOR_SCHEDULE_PREVIEW_DISABLED/);
+    await assert.rejects(refreshMyCollectorEvidence(closed.c.id,participant.id),/COLLECTOR_SCHEDULE_PREVIEW_DISABLED/);
     env.COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED="true";
     assert.ok(advisory.collectorCommitment);
     assert.equal((advisory.collectorCommitment as {pendingCount:number}).pendingCount,1);
@@ -309,6 +326,9 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await assert.rejects(reviewMintTarget(project.id,cm.id,target),/ADMIN_REQUIRED/);
     const binding=await reviewMintTarget(project.id,admin.id,target);
     assert.equal(binding.address,mint.toLowerCase());
+    env.COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED="true";
+    await assert.rejects(propose(project.id,founder.id,{...scheduledInput,requestId:randomUUID()}),/COLLECTOR_PREVIEW_REQUIRES_UNBOUND_PROJECT/);
+    env.COLLAB_COLLECTOR_SCHEDULE_PREVIEW_ENABLED="false";
     await assert.rejects(reviewMintTarget(project.id,admin.id,{...target,chain:"eip155:1"}),/MINT_TARGET_LOCKED/);
     await assert.rejects(prisma.collabMintTarget.update({where:{projectId:project.id},data:{chain:"eip155:1"}}));
     const bound=await create();

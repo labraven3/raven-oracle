@@ -167,8 +167,11 @@ independent publication, applicant eligibility or completeness of registration.
 Private user, Discord and wallet matches cannot be independently established
 from the public commitments. The API rechecks the exact exclusions against
 chronologically earlier project awards before returning a settlement. The
-browser rejects inconsistent results and withholds full verification whenever
-even a mathematically consistent settlement depends on private exclusions.
+browser rejects inconsistent results. A trusted result covers only the
+original ranking. The witness cannot attest the status, settlement, awards
+or exclusion list, including an empty list. Unavailable receipts get a
+separate result. Queue polling checks the stored signature, commitment and
+time window again and fails health on a disagreement without overwriting it.
 No eligibility filtering or dashboard functionality is activated.
 
 Collector CI uses disposable keys, the existing Quicknet round 42 vector,
@@ -177,3 +180,21 @@ page with intercepted fixture responses. Independent operator review, deployed
 version compatibility, trusted key distribution and a separately authorized
 staging rehearsal are still required before live use. No deployment is part of
 these tests.
+
+## Slice 5C review
+
+Scheduled previews require an unbound project. Project locking prevents a
+mint target from being added while a preview proposal or reservation is
+outstanding. A founder can still cancel an unbound preview to release the
+budget, including after freeze. The frozen receipt remains available as
+history. Cancellation cannot replace the candidates or create awards.
+Mint-bound cancellation rules and prior project award limits remain intact.
+Do not promote preview databases. Any pre-existing frozen, mint-bound
+advisory reservation needs operator reconciliation before reuse.
+
+Disabling preview hides scheduled discovery and stops acceptance, registration,
+wallet and assessment writes. Historical receipts stay readable. Live snapshot
+and draw workers exclude scheduled agreements before applying queue limits.
+Registered participants cannot access a competing appeal queue or resolve
+appeals in that campaign, even with approved administrator status.
+PRIOR_PROJECT_AWARD indicates an allocation limit and carries no abuse claim.

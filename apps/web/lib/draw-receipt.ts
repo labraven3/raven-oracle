@@ -158,7 +158,7 @@ function checkSettlement(s: Snapshot, e: DrawEvidence, a: Settlement, ranked: st
   }
 }
 
-export type Verification = "snapshot" | "untrusted-key" | "private-exclusions" | "verified" | "invalid";
+export type Verification = "snapshot" | "untrusted-key" | "draw-only" | "unavailable" | "invalid";
 export function verifyReceipt(r: Receipt, expectedCampaign: string, trustedKey = ""): Verification {
   try {
     const s = checkSnapshot(r,expectedCampaign);
@@ -172,10 +172,10 @@ export function verifyReceipt(r: Receipt, expectedCampaign: string, trustedKey =
     const ranked = checkEvidence(s,r.evidence,trustedKey);
     if (r.settlement) {
       checkSettlement(s,r.evidence,r.settlement,ranked);
-      // Previous winners are matched by private identifiers. A list in the
-      // public JSON is never sufficient authority to certify exclusions.
-      if (r.settlement.excludedEntryIds.length) return "private-exclusions";
     }
-    return trustedKey ? "verified" : "untrusted-key";
+    // The witness signs the pre-beacon commitment. Even an empty list of
+    // exclusions and the presence or absence of settlement are unsigned.
+    if (r.stage === "UNAVAILABLE") return "unavailable";
+    return trustedKey ? "draw-only" : "untrusted-key";
   } catch { return "invalid"; }
 }

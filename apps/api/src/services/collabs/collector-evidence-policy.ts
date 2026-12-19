@@ -15,7 +15,7 @@ const abuse = z.object({ ...provenance, state: z.enum(["no_confirmed_abuse", "co
 export const collectorEvidenceSchema = z.object({
   walletOwnership: proof,
   humanity: proof,
-  duplicateEntry: abuse,
+  duplicateEntry: abuse.extend({ state: z.enum(["no_confirmed_abuse", "confirmed", "suspected", "unavailable", "prior_project_award"]) }),
   automationAbuse: abuse,
 }).strict();
 export type CollectorEvidenceBundle = z.infer<typeof collectorEvidenceSchema>;

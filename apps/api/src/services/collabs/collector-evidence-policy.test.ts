@@ -28,6 +28,12 @@ test("fresh evidence only; expiry, future timestamps and provider outage fail cl
   assert.throws(() => evaluateFreshCollectorEvidence(policy, { ...evidence, claimedBotScore: 100 }, now));
 });
 
+test("a previous project award is an allocation limit, never a duplicate accusation", () => {
+  const result=evaluateFreshCollectorEvidence(policy,{...evidence, duplicateEntry:{...evidence.duplicateEntry,state:"prior_project_award"}},now);
+  assert.equal(result.status,"ineligible");
+  assert.deepEqual(result.reasons,["PRIOR_PROJECT_AWARD"]);
+});
+
 test("appeals and reviews accept rationale only, never an evidence or decision override", () => {
   for (const schema of [collectorAppealInput, collectorReviewInput]) {
     assert.throws(() => schema.parse({ reason: "Please check my entry", status: "eligible" }));
