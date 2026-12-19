@@ -30,6 +30,12 @@ def visit(page, path, title):
 
 def capture(page, name):
     page.evaluate("document.fonts.ready")
+    # Reset the scroll after entering form data so sticky navigation sits at the top.
+    page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
+    if page.locator("footer.ro-footer").count():
+        assert page.locator("footer.ro-footer").evaluate("""el =>
+          Math.abs(el.getBoundingClientRect().width - document.documentElement.clientWidth) < 2 &&
+          getComputedStyle(el).opacity === '1'"""), name
     sw, vw = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
     if sw > vw + 1:
         outside = page.evaluate("""Array.from(document.querySelectorAll("main *")).filter(el =>
@@ -81,6 +87,7 @@ with sync_playwright() as pw:
         f.get_by_label("FCFS spots").fill("3")
         f.locator('input[type="datetime-local"]').fill(f"2090-05-2{i}T14:00")
         f.get_by_role("checkbox", name="Request humanity proof", exact=False).check()
+        expect(f.get_by_text("https://example.org", exact=True)).to_be_visible()
         capture(f, "founder")
         f.get_by_role("button", name="Propose preview").click()
         expect(f.get_by_text("Proposal sent.", exact=False)).to_be_visible(timeout=12000)
@@ -118,6 +125,9 @@ with sync_playwright() as pw:
         api(collector, queue, status=401)
         api(partner, queue, status=401)
         visit(a, "/admin/collab-readiness", "Collab readiness")
+        toggle = a.get_by_role("button", name="Toggle administration navigation")
+        expect(toggle).to_have_attribute("aria-expanded", "true" if width >= 1024 else "false")
+        expect(a.get_by_text("Feature configuration", exact=True)).to_be_visible()
         capture(a, "reviewer")
         appeals = api(reviewer, queue)["appeals"]
         assert len(appeals) == 1 and appeals[0]["entryId"] == fixture["collectors"][i]["entryId"]

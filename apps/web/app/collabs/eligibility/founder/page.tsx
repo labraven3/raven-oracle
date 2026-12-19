@@ -63,6 +63,7 @@ function Schedule({path,available,done,now}:{now:number;path:string;available:nu
           {communities.value.map(c=><option key={c.id} value={c.id}>{c.name} · {c.officialUrl}</option>)}
         </select>
       </label>:<Notice error={communities.error} retry={communities.refresh}/>}
+      {partner && <p className={s.note}>Selected community · {partner.name}<small>{partner.officialUrl}</small></p>}
       <div className={s.split}>
         {["GTD","FCFS"].map((tier,i)=><label key={tier}>{tier} spots
           <input required type="number" name={tier.toLowerCase()} min={0} max={available[i]} defaultValue={0}/>
