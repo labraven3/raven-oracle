@@ -146,7 +146,9 @@ function Project({id}:{id:string}) {
               <div className={s.row}><dt>Community acceptance</dt><dd>{a.acceptance?date(a.acceptance.acceptedAt):"Pending"}</dd></div>
               <div className={s.row}><dt>Policy</dt><dd>{locked?"Locked":c?"Lock unconfirmed":"Proposed"}</dd></div>
             </dl>
-            <details><summary>Commitments</summary><small>Policy hash</small><code>{terms.policyHash}</code>
+            <details><summary>Commitments</summary>
+              {c && <><small>Campaign ID</small><code>{c.id}</code></>}
+              <small>Policy hash</small><code>{terms.policyHash}</code>
               {a.acceptance && <><small>Accepted terms hash</small><code>{a.acceptance.termsHash}</code></>}
             </details>
             {c && <Link href={"/collabs/proofs/"+c.id}>Inspect receipt ↗</Link>}

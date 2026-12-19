@@ -115,6 +115,9 @@ with sync_playwright() as pw:
         assert locked["collectorTerms"]["policyHash"] == locked["campaign"]["collectorEligibilityPolicy"]["policyHash"]
         visit(c, "/collabs/eligibility", "Pending review")
         expect(c.get_by_text("Verified", exact=True)).to_be_visible()
+        c.get_by_text("My entry and policy", exact=True).click()
+        expect(c.get_by_text(campaign, exact=True)).to_be_visible()
+        c.get_by_text("My entry and policy", exact=True).click()
         capture(c, "collector")
         reason = "Disposable review request for this entry."
         c.get_by_role("textbox", name="What should the reviewer check?").fill(reason)
@@ -124,6 +127,9 @@ with sync_playwright() as pw:
         assert reason not in json.dumps(api(cm, wpath))
         api(collector, queue, status=401)
         api(partner, queue, status=401)
+        api(founder, queue, status=401)
+        m.goto(base + "/admin/collector-appeals")
+        expect(m).to_have_url(base + "/admin/login")
         visit(a, "/admin/collab-readiness", "Collab readiness")
         toggle = a.get_by_role("button", name="Toggle administration navigation")
         expect(toggle).to_have_attribute("aria-expanded", "true" if width >= 1024 else "false")
@@ -132,11 +138,42 @@ with sync_playwright() as pw:
         appeals = api(reviewer, queue)["appeals"]
         assert len(appeals) == 1 and appeals[0]["entryId"] == fixture["collectors"][i]["entryId"]
         review = queue + "/" + appeals[0]["entryId"] + "/review"
-        result = api(reviewer, review, {"reason": "Rechecked ownership. External evidence remains unavailable."})
+        if width < 1024:
+            toggle.click()
+        a.get_by_role("link", name="Collector Appeals", exact=False).click()
+        expect(a.get_by_role("heading", name="Collector appeals", exact=True)).to_be_visible()
+        expect(toggle).to_have_attribute("aria-expanded", "true" if width >= 1024 else "false")
+        field = a.get_by_role("textbox", name="Campaign ID", exact=True)
+        open_queue = a.get_by_role("button", name="Open queue", exact=True)
+        field.fill("invalid")
+        expect(open_queue).to_be_disabled()
+        field.fill(campaign)
+        open_queue.click()
+        expect(a.get_by_text(reason, exact=True)).to_be_visible()
+        field.fill("")
+        expect(a.get_by_text(reason, exact=True)).to_have_count(0)
+        field.fill(campaign)
+        open_queue.click()
+        expect(a.get_by_text("Humanity verification unavailable", exact=True)).to_be_visible()
+        confirm = a.get_by_role("button", name="Recheck and close appeal")
+        note = a.get_by_role("textbox", name="Explanation for the collector")
+        note.fill("short")
+        expect(confirm).to_be_disabled()
+        rationale = "Rechecked ownership. External evidence remains unavailable."
+        note.fill(rationale)
+        capture(a, "appeals")
+        with a.expect_response(lambda r: r.url == base + "/api" + review and r.request.method == "POST") as action:
+            confirm.click()
+        assert action.value.request.post_data_json == {"reason": rationale}
+        result = action.value.json()["data"]
+        expect(a.get_by_text("Review recorded. New advisory result · Pending review", exact=True)).to_be_visible()
+        expect(a.get_by_text("No open appeals.", exact=True)).to_be_visible()
+        api(reviewer, review, {"reason": rationale}, status=409)
         assert result["decision"]["status"] == "pending_review" and result["enforcementActive"] is False
         assert not api(reviewer, queue)["appeals"]
         c.reload()
         expect(c.get_by_text("Appeal reviewed", exact=True)).to_be_visible()
+        expect(c.get_by_text(rationale, exact=False)).to_be_visible()
         print("Real API passed", width, "founder, CM, partner, collector, independent reviewer", flush=True)
         for context in (collector, reviewer, partner, cm, founder):
             context.close()

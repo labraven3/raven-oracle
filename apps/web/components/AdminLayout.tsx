@@ -33,6 +33,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     { title: "Project Chain Audit", icon: "🧭", href: "/admin/project-chains", description: "Verify project chain mappings" },
     { title: "Project Approval", icon: "✅", href: "/admin/approvals", description: "Review readiness & approve projects" },
     { title: "Collab Readiness", icon: "📋", href: "/admin/collab-readiness", description: "Worker flags and blocked campaigns" },
+    { title: "Collector Appeals", icon: "📝", href: "/admin/collector-appeals", description: "Recheck advisory evidence" },
     { title: "Collab Verification", icon: "🛡️", href: "/admin/collabs", description: "Provision verified founders (preview)" },
     { title: "Community Verification", icon: "🔎", href: "/admin/collab-communities", description: "Verify or revoke DAO representatives" },
     { title: "Google Integrations", icon: "📗", href: "/admin/google-integrations", description: "Creator Google Drive connections" },

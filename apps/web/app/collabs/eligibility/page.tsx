@@ -136,7 +136,7 @@ export default function Eligibility() {
         <section className={s.section}>
           <span className={s.tag}>{row.communityName}</span><h2>{row.projectName}</h2>
           <p>Review deadline · {date(row.closesAt)}</p>
-          <details><summary>My entry and policy</summary><code>{row.entryId}</code><small>Policy hash</small><code>{row.collector.policyHash}</code></details>
+          <details><summary>My entry and policy</summary><small>Campaign ID</small><code>{row.campaignId}</code><small>Entry ID</small><code>{row.entryId}</code><small>Policy hash</small><code>{row.collector.policyHash}</code></details>
           {row.available && row.collector.canReview && row.collector.enforcementActive===false && now<Date.parse(row.closesAt)?
             <Assessment key={row.entryId} row={row} now={now}/>:<>
               <p className={s.note}>{row.stage==="CANCELLED"?"Campaign cancelled.":now>=Date.parse(row.closesAt)?"Review window closed.":"Reviews are unavailable for this campaign."}</p>
