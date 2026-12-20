@@ -67,8 +67,8 @@ router.post("/register", registerRateLimiter, async (req, res, next) => {
     const email = parsed.data.email;
     const exists = await prisma.user.findUnique({ where: { email } });
     if (exists) return res.status(409).json({ success: false, message: "An account with that email already exists." });
-    const displayName = email.split("@")[0] ?? null;
-    const user = await prisma.user.create({ data: { email, username: username ?? null, displayName: displayName ?? null, passwordHash: await hashPassword(parsed.data.password), status: "PENDING", emailVerifiedAt: null, displayName } });
+    const displayName = parsed.data.displayName ?? email.split("@")[0] ?? null;
+    const user = await prisma.user.create({ data: { email, username: parsed.data.username ?? null, passwordHash: await hashPassword(parsed.data.password), status: "PENDING", emailVerifiedAt: null, displayName } });
     try { await sendVerificationForUser(user.id, email, req); } catch (error) { console.error("Initial email verification delivery failed:", error); return res.status(201).json({ success: true, emailDeliveryFailed: true, emailVerificationRequired: true, message: "Your account was created, but we could not send the verification email. Please use Resend Verification Email after the email service is available." }); }
     logRegistration(user.id, req).catch(console.error);
     return res.status(201).json({ success: true, user: publicUser(user), emailVerificationRequired: true, email });
