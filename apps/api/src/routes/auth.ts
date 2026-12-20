@@ -20,7 +20,7 @@ const verificationResendRateLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max:
 const otpRequestRateLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 3, standardHeaders: true, legacyHeaders: false, message: { success: false, message: "Too many OTP requests. Please try again later." } });
 const otpVerifyRateLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { success: false, message: "Too many verification attempts. Please request a new OTP." } });
 
-const credentials = z.object({ email: z.string().trim().toLowerCase().email(), password: z.string().min(12, "Password must be at least 12 characters long").max(128, "Password must not exceed 128 characters").regex(/[A-Z]/, "Password must contain at least one uppercase letter").regex(/[a-z]/, "Password must contain at least one lowercase letter").regex(/[0-9]/, "Password must contain at least one number") });
+const credentials = z.object({ username: z.string().trim().min(3).max(30).regex(/^[A-Za-z0-9_]+$/).optional(), displayName: z.string().trim().min(1).max(80).optional(), email: z.string().trim().toLowerCase().email(), password: z.string().min(12, "Password must be at least 12 characters long").max(128, "Password must not exceed 128 characters").regex(/[A-Z]/, "Password must contain at least one uppercase letter").regex(/[a-z]/, "Password must contain at least one lowercase letter").regex(/[0-9]/, "Password must contain at least one number") });
 const emailInput = z.object({ email: z.string().trim().toLowerCase().email() });
 const otpInput = z.object({ email: z.string().trim().toLowerCase().email(), challenge: z.string().min(20), code: z.string().regex(/^\d{6}$/) });
 
@@ -68,8 +68,8 @@ router.post("/register", registerRateLimiter, async (req, res, next) => {
     const exists = await prisma.user.findUnique({ where: { email } });
     if (exists) return res.status(409).json({ success: false, message: "An account with that email already exists." });
     const displayName = email.split("@")[0] ?? null;
-    const user = await prisma.user.create({ data: { email, passwordHash: await hashPassword(parsed.data.password), status: "PENDING", emailVerifiedAt: null, displayName } });
-    try { await sendVerificationForUser(user.id, email, req); } catch (error) { console.error("Initial email verification delivery failed:", error); return res.status(503).json({ success: false, emailVerificationRequired: true, message: "Your account was created, but we could not send the verification email. Please use Resend Verification Email after the email service is available." }); }
+    const user = await prisma.user.create({ data: { email, username: username ?? null, displayName: displayName ?? null, passwordHash: await hashPassword(parsed.data.password), status: "PENDING", emailVerifiedAt: null, displayName } });
+    try { await sendVerificationForUser(user.id, email, req); } catch (error) { console.error("Initial email verification delivery failed:", error); return res.status(201).json({ success: true, emailDeliveryFailed: true, emailVerificationRequired: true, message: "Your account was created, but we could not send the verification email. Please use Resend Verification Email after the email service is available." }); }
     logRegistration(user.id, req).catch(console.error);
     return res.status(201).json({ success: true, user: publicUser(user), emailVerificationRequired: true, email });
   } catch (e) { next(e); }

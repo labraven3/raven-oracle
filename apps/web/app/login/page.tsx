@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import RavenLogo from "@/components/RavenLogo";
 import { API_BASE_URL } from "@/lib/api-config";
+import EmailLoginForm from "./EmailLoginForm";
 
 async function readResponse(response: Response) {
   const text = await response.text();
@@ -45,6 +46,7 @@ function LoginForm() {
             <p className="mt-2 text-sm text-zinc-500">Raven Oracle Platform</p>
           </div>
 
+<EmailLoginForm next={next} />
           <div className="space-y-3">
             <button disabled={!!oauthLoading} onClick={() => void oauthLogin("x")} className="flex w-full items-center justify-center gap-3 rounded-lg border border-white/10 bg-black/30 px-4 py-3 font-bold text-white hover:border-white/20 disabled:opacity-50">
               <span className="text-lg">𝕏</span><span>{oauthLoading === "x" ? "Connecting…" : "Continue with X"}</span>
