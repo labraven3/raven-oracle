@@ -20,3 +20,8 @@ Goal: redeploy staging/production to a new AWS account if the current account is
 - Staging admin credential file /root/raven-staging-admin.txt; QA credentials /root/raven-6c (server-side only).
 ## Backups
 - DB dump + approved-release.env copies under /opt/raven-staging/backups/; copy off-host to private vault regularly.
+
+## Staging OAuth (verified 2026-12-21)
+- Separate staging-only Discord and X apps; production untouched.
+- staging.env holds DISCORD_* and X_* OAuth vars; values only in private vault.
+- compose passes OAuth vars to api; api joins private+edge, db private-only.
