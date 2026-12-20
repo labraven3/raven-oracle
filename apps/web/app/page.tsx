@@ -189,7 +189,7 @@ export default function HomePage() {
             </aside>
           </div>
         </header>
-        {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA && <div className="re-preview"><span>Staging preview · Test data. Live whitelist distribution and provider sign-in are disabled.</span><span>Release {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA.slice(0,7)}</span></div>}
+        {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA && <div className="re-preview"><span>Staging preview · Test data. Live whitelist distribution is disabled.</span><span>Release {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA.slice(0,7)}</span></div>}
         <section className="mt-10 " aria-labelledby="raffle-discovery">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div><h2 id="raffle-discovery" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Raffles</h2></div>
