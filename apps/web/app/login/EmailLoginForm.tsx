@@ -24,7 +24,7 @@ return (
 <label className="block text-sm font-medium">Email<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
 <label className="block text-sm font-medium">Password<input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
 {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
-<button type="submit" disabled={loading} style={{ color: '#000' }} className="w-full rounded-lg bg-amber-400 font-semibold px-4 py-2 text-black disabled:opacity-50">{loading ? "Signing in" : "Sign in with email"}</button>
+<button type="submit" disabled={loading} className="w-full rounded-lg primary-button font-semibold px-4 py-2 disabled:opacity-50">{loading ? "Signing in" : "Sign in with email"}</button>
 <p className="text-center text-sm">New here? <Link href="/register" className="underline">Create an account</Link>  <Link href="/verify-email" className="underline">Resend verification</Link></p>
 </form>
 );
