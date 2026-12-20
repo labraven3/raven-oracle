@@ -34,6 +34,8 @@ const envSchema = z.object({
   GOOGLE_SHEETS_SPREADSHEET_ID: z.string().trim().min(1).optional(), GOOGLE_SHEETS_WORKSHEET_NAME: z.string().trim().min(1).max(80).default("Winners"),
   TELEGRAM_BOT_TOKEN: z.string().min(1).optional(), TELEGRAM_BOT_USERNAME: z.string().min(1).optional(), TELEGRAM_WEBHOOK_SECRET: z.string().min(1).optional(),
   GMAIL_USER: z.string().email().optional(), GMAIL_APP_PASSWORD: z.string().min(1).optional(), EMAIL_FROM_NAME: z.string().min(1).default("Raven Oracle"),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  EMAIL_FROM: z.string().email().optional(),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

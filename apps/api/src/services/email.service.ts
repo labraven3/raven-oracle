@@ -53,6 +53,16 @@ function escapeHeader(value: string) { return value.replace(/[\r\n]/g, " "); }
 function escapeHtml(value: string) { return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
 async function sendHtmlEmail(email: string, subject: string, html: string) {
+  if (env.RESEND_API_KEY) {
+    const from = env.EMAIL_FROM ?? 'noreply@ravenoracle.xyz';
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: env.EMAIL_FROM_NAME + ' <' + from + '>', to: [email], subject: subject, html: html }),
+    });
+    if (!response.ok) throw new Error('Resend email failed: ' + response.status);
+    return;
+  }
   requireGmail();
   const socket = tls.connect({ host: "smtp.gmail.com", port: 465, servername: "smtp.gmail.com" });
   await new Promise<void>((resolve, reject) => { socket.once("secureConnect", () => resolve()); socket.once("error", reject); });
