@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import styles from "@/components/navigation.module.css";
 import { useRouter } from "next/navigation";
 import { API_BASE_URL } from "@/lib/api-config";
 
@@ -90,18 +91,15 @@ export default function DashboardPage() {
             <div>
               <span className="text-[9px] font-black tracking-[.23em] text-violet-300/70">DASHBOARD</span>
               <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Welcome back, {name}.</h1>
-              <p className="mt-2 text-sm text-zinc-500">Your joined raffles, entries and project activity in one place.</p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Link href="/dashboard/creator" className="rounded-xl border border-violet-500/25 bg-violet-500/5 px-4 py-2.5 text-xs font-black text-violet-300 hover:bg-violet-500/10">Creator Studio</Link>
-              <Link href="/raffles" className="rounded-xl border border-white/10 bg-black/20 px-4 py-2.5 text-xs font-black text-zinc-200 hover:bg-white/5">Explore raffles</Link>
-            </div>
+            <Link href="/collabs/my-registrations" className={styles.action}>My registrations <span aria-hidden="true">↗</span></Link>
           </div>
 
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex w-fit overflow-hidden rounded-xl border border-white/10 bg-black/20">
+          <h2 className="mt-6 text-xl font-semibold">My raffles</h2>
+          <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex w-fit max-w-full overflow-hidden rounded-xl border border-white/10 bg-black/20">
               {(["RUNNING", "CLOSED", "WON"] as const).map((item) => (
-                <button key={item} onClick={() => setTab(item)} className={`px-5 py-2.5 text-[10px] font-black ${tab === item ? "bg-violet-500 text-white" : "text-zinc-500 hover:text-zinc-200"}`}>
+                <button key={item} type="button" aria-pressed={tab === item} onClick={() => setTab(item)} className={`px-3.5 sm:px-5 py-2.5 text-xs font-black ${tab === item ? "bg-violet-500 text-white" : "text-zinc-500 hover:text-zinc-200"}`}>
                   {item === "RUNNING" ? "Running" : item === "CLOSED" ? "Closed" : "Won"}
                 </button>
               ))}
@@ -111,14 +109,12 @@ export default function DashboardPage() {
 
           {error && <div className="mt-5 rounded-xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-400">{error}</div>}
 
-          {visibleEntries.length === 0 ? (
-            <div className="mt-5 rounded-2xl border border-dashed border-white/10 p-14 text-center">
-              <div className="mx-auto grid h-20 w-20 place-items-center rounded-2xl border border-white/10 bg-black/20 text-2xl text-violet-300">◇</div>
-              <h2 className="mt-5 text-lg font-semibold">Nothing to see here</h2>
-              <p className="mt-2 text-sm text-zinc-500">{tab === "RUNNING" ? "Join a raffle to see it in your dashboard." : "No raffles match this tab yet."}</p>
-              <Link href="/raffles" className="mt-5 inline-flex rounded-xl bg-violet-500 px-4 py-2.5 text-xs font-black text-white">Explore raffles</Link>
+          {!error && visibleEntries.length === 0 ? (
+            <div className="mt-5 border-t border-white/10 py-8 text-center">
+              <p className="text-sm text-zinc-400">{tab === "RUNNING" ? "You haven’t joined any active raffles." : tab === "WON" ? "Your winning entries will appear here." : "You have no closed raffles yet."}</p>
+              <Link href="/raffles" className="re-primary mt-4">Browse raffles</Link>
             </div>
-          ) : (
+          ) : visibleEntries.length > 0 && (
             <div className="mt-5 overflow-hidden rounded-2xl border border-white/10">
               <div className="hidden grid-cols-[minmax(260px,2fr)_1fr_110px_130px] gap-4 border-b border-white/10 bg-black/10 px-5 py-3 text-[9px] font-black tracking-[.13em] text-zinc-500 md:grid">
                 <span>RAFFLE</span><span>PROJECT</span><span>ENTRY</span><span>END DATE</span>
@@ -144,16 +140,11 @@ export default function DashboardPage() {
           )}
         </section>
 
-        <section className="mt-6 rounded-3xl border border-white/10 bg-[#0d0c11] p-5 sm:p-7">
-          <div className="flex items-end justify-between gap-4">
-            <div>
-              <span className="text-[9px] font-black tracking-[.2em] text-violet-300/70">MY PROJECTS</span>
-              <h2 className="mt-2 text-2xl font-semibold">Projects you created</h2>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Link href="/dashboard/creator" className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-black text-zinc-300">Manage</Link>
-              <Link href="/projects/new" className="rounded-xl bg-violet-500 px-4 py-2.5 text-xs font-black text-white">+ New Project</Link>
-            </div>
+        <details className={styles.projects}>
+          <summary>My projects ({projects.length})</summary>
+          <div className="flex flex-wrap items-center gap-5">
+            <Link href="/dashboard/creator" className={styles.action}>Creator Studio ↗</Link>
+            <Link href="/projects/new" className={styles.action}>Create a project ↗</Link>
           </div>
           <div className="mt-5 grid gap-4 md:grid-cols-2">
             {projects.length === 0 ? (
@@ -168,7 +159,7 @@ export default function DashboardPage() {
               </Link>
             ))}
           </div>
-        </section>
+        </details>
       </div>
     </main>
   );

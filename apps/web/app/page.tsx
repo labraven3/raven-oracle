@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import styles from "@/components/navigation.module.css";
 import { API_BASE_URL } from "@/lib/api-config";
 import { useTheme } from "@/contexts/ThemeContext";
 
@@ -174,26 +175,20 @@ export default function HomePage() {
   const muted = light ? "text-slate-600" : "text-zinc-400";
 
   return (
-    <div className="re-page re-product-home min-h-screen">
+    <main className={`re-page re-product-home ${styles.home}`}>
       <div className="re-wrap">
         <header className="re-merged-intro">
           <h1 className="re-display re-merged-title">NFT raffles and <em>whitelist collaborations</em></h1>
-          <div className="re-intro-bottom">
-            <div>
-              <p className="re-lead">Browse NFT raffles, apply for whitelist spots or manage allocations for your project.</p>
-              <div className="re-actions"><Link href="/raffles" className="re-primary">Browse raffles</Link><Link href="/projects/new" className="re-text-link">Create a project</Link></div>
-            </div>
-            <aside className="re-merged-note" aria-label="Allocation process">
-              <span className="re-note-line" aria-hidden="true"/>
-              <p>Community managers request spots. Project founders approve allocations.</p>
-            </aside>
+          <div className="re-actions">
+            <Link href="/raffles" className="re-primary">Browse raffles</Link>
+            <Link href="/projects/new" className="re-text-link">Create a project</Link>
           </div>
         </header>
         {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA && <div className="re-preview"><span>Staging preview · Test data. Live whitelist distribution is disabled.</span><span>Release {process.env.NEXT_PUBLIC_RAVEN_RELEASE_SHA.slice(0,7)}</span></div>}
         <section className="mt-10 " aria-labelledby="raffle-discovery">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div><h2 id="raffle-discovery" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Raffles</h2></div>
-            <Link href="/raffles" className={`text-sm font-semibold ${muted}`}>View all raffles →</Link>
+            {data.raffles.length > 0 && <Link href="/raffles" className={`text-sm font-semibold ${muted}`}>View all raffles →</Link>}
           </div>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
             <div className={`flex flex-wrap gap-1 rounded-xl border p-1 ${panel}`} aria-label="Raffle filter">
@@ -221,26 +216,23 @@ export default function HomePage() {
                 </Link>;
               })}
             </div>
-          ) : <div className="re-empty mt-4">{raffleEmptyMessage} <Link href="/raffles" className="underline">Browse all raffles</Link></div>}
+          ) : <div className="re-empty mt-4">{raffleEmptyMessage}</div>}
         </section>
 
         <section className="re-home-collabs" aria-labelledby="raven-product-hub">
-          <div className="re-home-section-heading"><h2 id="raven-product-hub">Whitelist collaborations</h2><Link href="/collabs" className="re-text-link">How it works</Link></div>
-          <div className="re-feature-spread re-merged-spread">
-            <article className="re-feature-main">
-              <p className="re-overline">For projects</p>
-              <h3>Manage your <em>whitelist allocations</em></h3>
-              <p>Set guaranteed and first-come-first-served budgets, publish offers and approve allocations.</p>
-              <Link href="/collabs/workspace" className="re-feature-link">Open founder workspace <span aria-hidden="true">↗</span></Link>
-            </article>
-            <div className="re-feature-side">
-              <article><h3>For communities</h3><p>Apply to project offers and confirm the agreed number of spots.</p><Link href="/collabs/marketplace" className="re-text-link">Browse marketplace</Link><Link href="/collabs/partner" className="re-text-link">Community inbox</Link></article>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="raven-product-hub" className="text-2xl font-semibold sm:text-3xl">Whitelist collaborations</h2>
+            <Link href="/collabs" className="re-text-link">All collab tools</Link>
           </div>
-          <div className="re-index re-merged-index">
-            <Link href="/collabs/intelligence"><span>Community directory</span><span>Find communities and review allocation fit.</span><span aria-hidden="true">↗</span></Link>
-            <Link href="/collabs/campaigns"><span>Whitelist campaigns</span><span>Check registration requirements and campaign details.</span><span aria-hidden="true">↗</span></Link>
-            <Link href="/collabs/my-registrations"><span>My registrations</span><span>Review your entries and available receipts.</span><span aria-hidden="true">↗</span></Link>
+          <div className={`re-merged-spread ${styles.homeCollabs}`}>
+            <div className="re-feature-main">
+              <p className="re-merged-note">Community managers request spots. Founders approve them.</p>
+            </div>
+            <div className={`re-merged-index ${styles.shortcuts}`}>
+              <Link href="/collabs/campaigns">Browse campaigns <span aria-hidden="true">↗</span></Link>
+              <Link href="/collabs/marketplace">Browse marketplace <span aria-hidden="true">↗</span></Link>
+              <Link href="/collabs/workspace">Open founder workspace <span aria-hidden="true">↗</span></Link>
+            </div>
           </div>
         </section>
 
@@ -248,9 +240,7 @@ export default function HomePage() {
           <div className="mb-5 flex items-end justify-between gap-3"><div><h2 id="project-discovery" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">NFT projects</h2></div><Link href="/projects" className={`text-sm font-semibold ${muted}`}>View all projects →</Link></div>
           {visibleProjects.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visibleProjects.map(project => <ProjectCard key={project.id} project={project}/>)}</div> : <div className="re-empty">{loading ? "Loading projects…" : error ? "Project feed unavailable." : query.trim() ? "No projects match your search." : "No published projects yet."}</div>}
         </section>
-
-        <div className="re-utility-links"><Link href="/admin/login">Administrator login</Link><Link href="/admin/collab-readiness">Readiness dashboard</Link></div>
       </div>
-    </div>
+    </main>
   );
 }
