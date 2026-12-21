@@ -57,7 +57,8 @@ export default function CollabWorkspacePage() {
     api<Workspace[]>("/workspaces", { signal: controller.signal }).then(rows => {
       if (controller.signal.aborted) return;
       setWorkspaces(rows);
-      setProjectId(rows[0]?.projectId ?? ""); setDetailLoading(Boolean(rows.length));
+      const wanted = new URLSearchParams(window.location.search).get("projectId");
+      setProjectId(rows.some(r => r.projectId === wanted) ? wanted! : (rows[0]?.projectId ?? "")); setDetailLoading(Boolean(rows.length));
     }).catch(e => { if (!controller.signal.aborted) setError(String(e.message)); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, []);

@@ -63,6 +63,7 @@ router.post("/", requireAuth, async (req, res, next) => {
     }
 
     const parsed = createSchema.safeParse(req.body);
+    return res.status(403).json({ success: false, message: "Social accounts must be linked through verified OAuth" });
 
     if (!parsed.success) {
       return res.status(400).json({
