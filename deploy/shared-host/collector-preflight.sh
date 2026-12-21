@@ -35,7 +35,7 @@ sha256sum -c - <<'CHECKSUMS'
 999402481bc2a547784482ae4032355ce26ba6f1814cfe0b2045b9ad799adf58  launch.sh
 8d94a197e1db502723a39a8598d7e10b9bd14e48b02d82cc26c85433a7ec86bf  compose.yml
 CHECKSUMS
-app=ghcr.io/labraven3/raven-oracle-staging@sha256:37cd6c561261e6bb5e4607c5fc379a7cbec2ca22cc46871c7ee4cfd942f9b1b7
+app=ghcr.io/labraven3/raven-oracle-staging@sha256:482095be0a31ba688ed7466832256c970080fb653be3a28613c96c1b4e85decf
 db=docker.io/library/postgres@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
 gate=previous_manifest
 printf 'APP_IMAGE=%s\nDB_IMAGE=%s\n' "$app" "$db" | cmp -s - approved-release.env
