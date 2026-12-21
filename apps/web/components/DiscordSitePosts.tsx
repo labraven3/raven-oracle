@@ -25,7 +25,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
-export default function DiscordSitePosts({ projectId }: { projectId: string }) {
+export default function DiscordSitePosts({ projectId, publishedId }: { projectId: string; publishedId?: string }) {
   const [items, setItems] = useState<Item[]>([]);
   const [selected, setSelected] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -35,7 +35,7 @@ export default function DiscordSitePosts({ projectId }: { projectId: string }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    const share = new URLSearchParams(window.location.search).get("share");
+    const share = publishedId || new URLSearchParams(window.location.search).get("share");
     request<{ items: Item[] }>(projectId, { signal: controller.signal }).then(({ items }) => {
       if (controller.signal.aborted) return;
       // A scheduled launch must never silently select another open giveaway.
@@ -49,7 +49,7 @@ export default function DiscordSitePosts({ projectId }: { projectId: string }) {
       if (!controller.signal.aborted) { setReady(true); setError(e.message); }
     });
     return () => controller.abort();
-  }, [projectId]);
+  }, [projectId, publishedId]);
   const item = items.find(i => i.id === selected);
 
   async function reviewOrSend() {

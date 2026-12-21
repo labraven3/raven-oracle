@@ -250,12 +250,44 @@ with sync_playwright() as pw:
         submit = card.get_by_role("button", name="Post to Discord")
         expect(submit).to_be_visible()
         assert card.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
-        card.screenshot(path=str(output / f"discord-preview-{width}.png"), animations="disabled")
+        card.screenshot(path=str(output / f"discord-preview-{width}.jpg"), type="jpeg", quality=90, animations="disabled")
         submit.click()
         expect(card.get_by_text("Posted to Discord.", exact=False)).to_be_visible()
         expect(submit).to_have_count(0)
         assert posts == [{"digest": "a" * 64}]
-        print("Discord UI fixture passed", width, flush=True)
+        # The new raffle must be selected even when another item is already open.
+        creator_api = base + "/api/projects/" + project
+        raffle = "a9d8bdcb-b657-48f9-b16c-3b0658622209"
+        published = []
+        f.route(creator_api + "/manage", lambda route: route.fulfill(json={"success": True, "project": {
+            "id": project, "name": "Discord UI rehearsal", "category": "NFT", "status": "APPROVED",
+            "sitePosts": True, "raffles": []}}))
+        f.route(base + "/api/project-metadata/" + project, lambda route: route.fulfill(json={"success": True, "metadata": {}}))
+
+        def create_fixture(route):
+            published.append(route.request.post_data_json["title"])
+            route.fulfill(json={"success": True, "sitePosts": True, "raffle": {"id": raffle}})
+
+        f.route(creator_api + "/raffles", create_fixture)
+        f.route(post_api + "/**", post_fixture)
+        f.route(post_api, lambda route: route.fulfill(json={"success": True, "items": [
+            {"id": campaign, "kind": "campaign", "title": "Other launch", "state": "READY"}] + ([
+            {"id": raffle, "kind": "raffle", "title": "Staging print", "state": "READY"}] if published else [])}))
+        f.goto(base + "/dashboard/projects/" + project, wait_until="domcontentloaded")
+        selector = f.locator("#discord-post select")
+        expect(selector).to_have_value(campaign)
+        f.get_by_placeholder("Raffle title", exact=True).fill("Staging print")
+        f.get_by_placeholder("Prize", exact=True).fill("Print")
+        dates = f.locator('form input[type="datetime-local"]')
+        dates.nth(0).fill("2025-01-01T12:00")
+        dates.nth(1).fill("2035-01-01T12:00")
+        f.get_by_placeholder("Task title", exact=True).fill("Follow")
+        f.get_by_placeholder("X username / post ID / Discord server ID", exact=True).fill("test")
+        f.get_by_role("button", name="Publish raffle", exact=True).click()
+        expect(selector).to_have_value(raffle)
+        expect(f.locator("#discord-post a")).to_have_attribute("href", "/raffle/" + raffle)
+        assert published == ["Staging print"] and len(posts) == 1
+        print("Discord UI fixture passed", width, "creator focus, CM preview, cancel, explicit post", flush=True)
         for context in (collector, reviewer, partner, cm, founder):
             context.close()
     browser.close()
