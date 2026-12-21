@@ -61,7 +61,7 @@ const wrap = (handler: (req: Request) => Promise<unknown>) => async (req: Reques
 router.get("/witness/pending",enabled,wrap(()=>pendingWitnessReceipts()));
 router.get("/proofs/:campaignId", enabled, wrap(req => readPublicDrawReceipt(uuid.parse(req.params.campaignId))));
 router.use(enabled, requireUserAuth, requireActiveAccount);
-router.get("/my-registrations",wrap(req=>myProtectedRegistrations(actor(req),req.query.cursor?uuid.parse(req.query.cursor):undefined)));
+router.get("/my-registrations", wrap(req => myProtectedRegistrations(actor(req), uuid.optional().parse(req.query.cursor))));
 router.get("/campaigns", wrap(() => listProtectedCampaigns()));
 router.get("/campaigns/:campaignId", wrap(req => protectedCampaign(uuid.parse(req.params.campaignId), actor(req))));
 router.post("/campaigns/:campaignId/register", wrap(req => {

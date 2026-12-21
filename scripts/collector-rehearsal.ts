@@ -29,7 +29,7 @@ async function main(){
     await initializePools(projectId,founder.id,40,80);
     await changeMember(projectId,founder.id,cm.id,"CM");
     const link=async(userId:string,providerAccountId:string)=>prisma.socialAccount.create({
-      data:{userId,provider:"DISCORD",providerAccountId},
+      data:{userId,provider:"DISCORD",providerAccountId,accessTokenEncrypted:"disposable-ci-only"},
     });
     await link(partner.id,"945678901234567890");
     const community=await verifyCommunity(operator.id,{representativeId:partner.id,discordGuildId:"945678901234567891",

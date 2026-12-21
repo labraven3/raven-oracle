@@ -40,7 +40,10 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await provisionWorkspace(project.id,founder.id,admin.id,"Independent fixture verification evidence");
     await initializePools(project.id,founder.id,50,50);
     await changeMember(project.id,founder.id,cm.id,"CM");
-    const community=await verifyCommunity(admin.id,{name:"Test guild",officialUrl:"https://example.org",discordGuildId:guildId,representativeId:partner.id,verificationNote:"Independent guild fixture evidence"});
+    const verifyInput={name:"Test guild",officialUrl:"https://example.org",discordGuildId:guildId,representativeId:partner.id,verificationNote:"Independent guild fixture evidence"};
+    await assert.rejects(verifyCommunity(admin.id,verifyInput),/ONE_LINKED_DISCORD_ACCOUNT_REQUIRED/);
+    await prisma.socialAccount.updateMany({where:{userId:partner.id,provider:"DISCORD"},data:{accessTokenEncrypted:"disposable-ci-only"}});
+    const community=await verifyCommunity(admin.id,verifyInput);
     const {discoverCommunities,prepareCollabDraft}=await import("./intelligence.service.js");
     const recommendation=await discoverCommunities(project.id,founder.id,{q:"Test",mode:"all",gtd:20,fcfs:30});
     assert.equal(recommendation.fit.maxCampaigns,1);
@@ -132,7 +135,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
     // Slice 3: advisory evidence; a legacy campaign is unaffected. The
     // opt-in row here is a disposable fixture: reservation currently opens
     // immediately, so no real pre-opening configuration interval exists yet.
-    const {getMyCollectorEvidence,refreshMyCollectorEvidence,submitCollectorAppeal,listCollectorAppeals,resolveCollectorAppeal}=await import("./collector-evidence.service.js");
+    const {getMyCollectorEvidence,refreshMyCollectorEvidence,submitCollectorAppeal,listAppealCampaigns,listCollectorAppeals,resolveCollectorAppeal}=await import("./collector-evidence.service.js");
     const {hashCollectorEligibilityConfig,parseCollectorEligibilityConfig}=await import("./collector-eligibility-policy.js");
     await assert.rejects(getMyCollectorEvidence(campaign.id,participant.id),/COLLECTOR_POLICY_NOT_CONFIGURED/);
     const config=parseCollectorEligibilityConfig({enabled:true,allocationMode:"PROTECTED_COMMUNITY",policyVersion:"collector-eligibility-v1",policy:{requireHumanityProof:true}});
@@ -165,12 +168,15 @@ test("protected campaign transaction, partner approval, registration and rollbac
     assert.equal(appealResults.filter(r=>r.status==="rejected"&&String(r.reason).includes("COLLECTOR_APPEAL_ALREADY_SUBMITTED")).length,1);
     const independent=await prisma.user.create({data:{status:"ACTIVE",role:"ADMIN",isAdminApproved:true}});
     await assert.rejects(listCollectorAppeals(campaign.id,admin.id),/COLLECTOR_REVIEWER_REQUIRED/);
+    await assert.rejects(listAppealCampaigns(admin.id),/COLLECTOR_REVIEWER_REQUIRED/);
+    assert.deepEqual((await listAppealCampaigns(independent.id)).campaigns.find(c=>c.campaignId===campaign.id),{campaignId:campaign.id,pending:1});
     await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,founder.id,{reason:"Not a reviewer"}),/COLLECTOR_REVIEWER_REQUIRED/);
     await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,cm.id,{reason:"Not a reviewer"}),/COLLECTOR_REVIEWER_REQUIRED/);
     await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,outsider.id,{reason:"Not a reviewer"}),/COLLECTOR_REVIEWER_REQUIRED/);
     // A platform reviewer who also registered may neither see nor review a competitor.
     await prisma.user.update({where:{id:outsider.id},data:{role:"ADMIN",isAdminApproved:true}});
     await assert.rejects(listCollectorAppeals(campaign.id,outsider.id),/COLLECTOR_REVIEWER_CONFLICT/);
+    assert.ok(!(await listAppealCampaigns(outsider.id)).campaigns.some(c=>c.campaignId===campaign.id));
     await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,outsider.id,{reason:"Competing registrant"}),/COLLECTOR_REVIEWER_CONFLICT/);
     await prisma.user.update({where:{id:outsider.id},data:{role:"USER",isAdminApproved:false}});
     assert.equal((await listCollectorAppeals(campaign.id,independent.id)).appeals.length,1);
@@ -181,6 +187,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
     assert.ok(reviewed.appeal?.resolvedAt);
     await assert.rejects(resolveCollectorAppeal(campaign.id,entry.id,independent.id,{reason:"Second review attempt"}),/COLLECTOR_APPEAL_ALREADY_REVIEWED/);
     assert.equal((await listCollectorAppeals(campaign.id,independent.id)).appeals.length,0);
+    assert.ok(!(await listAppealCampaigns(independent.id)).campaigns.some(c=>c.campaignId===campaign.id));
     assert.equal(await prisma.auditLog.count({where:{entityType:"CollectorAppeal",entityId:entry.id}}),2);
     assert.equal(await prisma.collectorAssessment.count({where:{entryId:entry.id}}),3);
     assert.ok(await prisma.auditLog.findFirst({where:{entityType:"CollectorAppeal",entityId:entry.id,actorUserId:independent.id}}));
@@ -540,6 +547,10 @@ test("protected campaign transaction, partner approval, registration and rollbac
     const manifest=await founderAllowlist(project.id,founder.id);
     assert.equal(manifest.final,true);assert.equal(manifest.onChainEnforced,false);
     const history=await myProtectedRegistrations(participant.id);
+    const firstEntry=history.registrations[0]!;
+    assert.equal(history.nextCursor,null);
+    assert.deepEqual((await myProtectedRegistrations(participant.id,firstEntry.entryId)).registrations.map(r=>r.entryId),history.registrations.slice(1).map(r=>r.entryId));
+    await assert.rejects(myProtectedRegistrations(outsider.id,firstEntry.entryId),/INVALID_CURSOR/);
     const preview=history.registrations.find(r=>r.campaignId===closed.c.id)?.collector;
     assert.equal(preview?.canReview,false);
     assert.equal(preview?.enforcementActive,false);

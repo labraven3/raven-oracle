@@ -87,6 +87,7 @@ curl -q --noproxy '*' --max-time 12 -fsS http://127.0.0.1:3300/api/health |
 gate=tester_auth
 status=$(curl -q --noproxy '*' --resolve staging.ravenoracle.xyz:443:127.0.0.1 --max-time 15 -sS -o /dev/null -w '%{http_code}' https://staging.ravenoracle.xyz/__raven_preview_login)
 check test "$status" != 401
+check test "$status" -lt 500
 printf 'guard=active staging_health=passed tester_login=%s\n' "$status"
 
 gate=backup_directory

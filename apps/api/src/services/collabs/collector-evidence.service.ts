@@ -1,9 +1,9 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { assertScheduledPolicy } from "./collector-schedule-policy.js";
 import { collabTermsHash } from "./partner-policy.js";
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
-import { activeUser, requireCollectorPreview, CollabError, lockProject } from "./workspace.service.js";
+import { activeUser, collectorSchedulePreviewEnabled, requireCollectorPreview, CollabError, lockProject } from "./workspace.service.js";
 import { hashCollectorEligibilityConfig, parseCollectorEligibilityConfig } from "./collector-eligibility-policy.js";
 import { ASSESSMENT_TTL_MS, COLLECTOR_EVIDENCE_VERSION, collectorAppealInput, collectorReviewInput, evaluateFreshCollectorEvidence, validateStoredCollectorWallet, type CollectorEvidenceBundle } from "./collector-evidence-policy.js";
 
@@ -208,9 +208,38 @@ export async function resolveCollectorAppeal(campaignId: string, entryId: string
     return present(ctx, { ...entry, collectorAppeal: appeal }, result, resolutionAssessmentId);
   });
 }
-export async function listAppealCampaigns(actorId:string){
-return prisma.$transaction(async tx=>{
-await requireApprovedReviewer(tx,actorId);
-const rows=await tx.collectorAppeal.groupBy({by:["campaignId"],where:{resolvedAt:null},_count:{_all:true},take:100});
-return {campaigns:rows.map(r=>({campaignId:r.campaignId,pending:r._count._all}))};
-});}
+
+// Filter conflicts before grouping so even pending counts stay reviewer-only.
+export async function listAppealCampaigns(actorId: string) {
+  return prisma.$transaction(async tx => {
+    await requireApprovedReviewer(tx, actorId);
+    const now = new Date();
+    const groups = await tx.collectorAppeal.groupBy({
+      by: ["campaignId"],
+      where: {
+        resolvedAt: null,
+        entry: { campaign: {
+          status: "OPEN", opensAt: { lte: now }, closesAt: { gt: now }, drawSnapshot: null,
+          collectorEligibilityPolicy: { enabled: true, lockedAt: { not: null }, allocationMode: "PROTECTED_COMMUNITY" },
+          entries: { none: { userId: actorId } },
+          agreement: {
+            state: "RESERVED", proposedById: { not: actorId },
+            community: { revokedAt: null, representativeId: { not: actorId } },
+            workspace: {
+              members: { none: { userId: actorId } },
+              insiders: { none: { userId: actorId } },
+            },
+            OR: [
+              { collectorTerms: { equals: Prisma.DbNull } },
+              ...(collectorSchedulePreviewEnabled() ? [{ mintChain: null, mintAddress: null }] : []),
+            ],
+          },
+        } },
+      },
+      _count: { _all: true },
+      orderBy: [{ _min: { createdAt: "asc" } }, { campaignId: "asc" }],
+      take: 100,
+    });
+    return { campaigns: groups.map(row => ({ campaignId: row.campaignId, pending: row._count._all })) };
+  });
+}

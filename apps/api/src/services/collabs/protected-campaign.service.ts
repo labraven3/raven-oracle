@@ -91,16 +91,27 @@ export async function registerProtectedInterest(id: string, actorId: string) {
 
 // Participant-owned historical projection. No global entries, signatures,
 // Discord account identifiers or other people's wallet data are returned.
-export async function myProtectedRegistrations(actorId:string,cursor?:string){
+export async function myProtectedRegistrations(actorId: string, cursor?: string) {
+ const anchor = cursor ? await prisma.protectedCollabEntry.findFirst({
+   where: { id: cursor, userId: actorId }, select: { id: true, verifiedAt: true },
+ }) : null;
+ if (cursor && !anchor) fail(400, "INVALID_CURSOR");
  const rows=await prisma.protectedCollabEntry.findMany({
-  where:{userId:actorId},
+  where: {
+    userId: actorId,
+    ...(anchor ? { OR: [
+      { verifiedAt: { lt: anchor.verifiedAt } },
+      { verifiedAt: anchor.verifiedAt, id: { lt: anchor.id } },
+    ] } : {}),
+  },
   select:{id:true,verifiedAt:true,walletProof:{select:{address:true,verifiedAt:true}},award:{select:{tier:true}},
     collectorAppeal:{select:{createdAt:true,resolvedAt:true,reviewReason:true}},
     campaign:{select:{id:true,opensAt:true,closesAt:true,status:true,recovery:{select:{reason:true}},agreement:{select:{collectorTerms:true,projectId:true,communityName:true,mintChain:true,mintAddress:true,workspace:{select:{project:{select:{name:true,status:true,deletedAt:true,category:true}},sealedAllowlist:{select:{sealedAt:true}}}},community:{select:{revokedAt:true}}}}}}},
-  orderBy:[{verifiedAt:"desc"},{id:"desc"}],take:101,...(cursor?{cursor:{id:cursor},skip:1}:{})
+  orderBy:[{verifiedAt:"desc"},{id:"desc"}],take:101
  });
  const now=Date.now();
- return {nextCursor:rows.length>100?rows[99].id:null,truncated:rows.length>100,registrations:rows.slice(0,100).map(row=>{
+ const nextCursor = rows.length > 100 ? rows[99]?.id ?? null : null;
+ return {truncated:nextCursor !== null, nextCursor, registrations:rows.slice(0,100).map(row=>{
   const c=row.campaign,a=c.agreement,p=a.workspace.project;
   const available=p.status==="APPROVED"&&p.category==="NFT"&&!p.deletedAt&&a.community!==null&&!a.community.revokedAt&&c.status!=="CANCELLED";
   const stage=c.recovery?"EXPIRED":c.status==="CANCELLED"?"CANCELLED":c.status==="SETTLED"?(row.award?"AWARDED":"NOT_AWARDED"):!available?"REVIEW_REQUIRED":now>=c.closesAt.getTime()?"AWAITING_SETTLEMENT":row.walletProof?"WALLET_VERIFIED":"WALLET_REQUIRED";
