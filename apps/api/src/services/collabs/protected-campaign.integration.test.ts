@@ -100,7 +100,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
     const pools=await prisma.collabPool.findMany({where:{projectId:project.id}});
     assert.equal(pools.length,2); assert.ok(pools.every(p=>p.reserved===30));
     const { exerciseSitePosts } = await import("../discord-site-post.fixture.js");
-    await exerciseSitePosts(project.id, campaign.id, guildId, founder.id, cm.id, outsider.id);
+    await exerciseSitePosts(project.id, campaign.id, guildId, founder.id, cm.id, outsider.id, admin.id);
     globalThis.fetch=async input=>{
       const path=String(input);
       const discordId=path.split("/").at(-1);
