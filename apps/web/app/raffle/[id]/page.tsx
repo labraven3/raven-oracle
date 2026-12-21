@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import RaffleFacts from "@/components/RaffleFacts";
 import { useParams, useRouter } from "next/navigation";
@@ -53,6 +53,7 @@ export default function FastRafflePage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [results, setResults] = useState<Record<string, Result>>({});
   const [entry, setEntry] = useState<Entry | null>(null);
+  const autoJoin = useRef(false);
   const [user, setUser] = useState<User | null>(null);
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [walletId, setWalletId] = useState("");
@@ -122,6 +123,14 @@ export default function FastRafflePage() {
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to enter raffle"); }
     finally { setBusy(false); }
   };
+
+  useEffect(() => {
+    if (autoJoin.current || loading || !user || !raffle || entry) return;
+    if (new URLSearchParams(window.location.search).get("join") !== "1") return;
+    autoJoin.current = true;
+    void start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, raffle, entry, loading]);
 
   const verifyTask = async (task: Task) => {
     if (!user) return router.push(`/login?next=${encodeURIComponent(`/raffles/${id}`)}`);

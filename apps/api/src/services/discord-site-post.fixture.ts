@@ -143,7 +143,7 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
     assert.equal(campaignSend.data.media, null);
     assert.equal((await request(campaign, cm, { digest: cp.data.digest })).data.state, "SENT");
     assert.equal(sent.length, 1);
-    assert.ok(sent[0]?.includes("/collabs/campaigns/" + campaignId + "#join"));
+    assert.ok(sent[0]?.includes("/collabs/campaigns/" + campaignId + "?join=1#join"));
     const rp = await request(endpoint, founder);
     const image = new URL(rp.data.embed!.image.url);
     assert.equal(image.origin, origin);
@@ -174,12 +174,12 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
     assert.ok(results.some(r => r.data.state === "SENT"));
     assert.equal((await request(endpoint, founder, confirm)).data.state, "SENT");
     assert.equal(sent.length, 2);
-    assert.ok(sent[1]?.includes("/raffle/" + raffle.id + "#join"));
+    assert.ok(sent[1]?.includes("/raffles/" + raffle.id + "?join=1#join"));
     assert.ok(results.some(r => r.data.media?.proxy === true));
     assert.ok(!sent[1]?.includes(image.href));
     assert.ok(sent[1]?.includes("attachment://" + image.pathname.split("/").pop()));
     assert.ok(!sent[1]?.includes("base64"));
-    assert.ok(sent[1]?.includes("Enter on Raven") && sent[1]?.includes("https://x.com/RavenOracle_"));
+    assert.ok(sent[1]?.includes("Join Giveaway") && sent[1]?.includes("https://x.com/RavenOracle_"));
     const other = path + "/raffle/" + (await make("ACTIVE")).id;
     const another = { digest: (await request(other, cm)).data.digest };
     mode = "rejected";

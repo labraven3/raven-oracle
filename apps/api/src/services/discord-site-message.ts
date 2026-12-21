@@ -116,7 +116,6 @@ export function raffleRequirements(c: Config, tasks: Task[], captcha: boolean): 
       rows.push({ label: labels[task.type] + " via the giveaway page" });
     }
   }
-  rows.push({ label: "Submit your wallet address" });
   return rows;
 }
 
@@ -137,7 +136,7 @@ function requirementsField(c: Config, rows: Requirement[]) {
 }
 
 export function message(c: Config, s: Source, cover: PostCover) {
-  const url = origin + (s.kind === "raffle" ? "/raffle/" : "/collabs/campaigns/") + s.id;
+  const url = origin + (s.kind === "raffle" ? "/raffles/" : "/collabs/campaigns/") + s.id;
   const field = (name: string, value: string, inline = true) => ({ name, value, inline });
   const deadline = Math.floor(s.endsAt.getTime() / 1000);
   const embed = {
@@ -160,7 +159,7 @@ export function message(c: Config, s: Source, cover: PostCover) {
     content: "<@&" + c.role + ">  ✦  A new omen from the Oracle. Entries are open.",
     allowed_mentions: { parse: [], roles: [c.role] }, embeds: [embed],
     attachments: [{ id: 0, filename: cover.filename, description: "Giveaway cover" }],
-    components: [{ type: 1, components: [link("Enter on Raven", url + "#join"), link("View details", url)] }],
+    components: [{ type: 1, components: [link("Join Giveaway", url + "?join=1#join"), link("View details", url)] }],
     nonce: hash([c.app, s.kind, s.id]).slice(0, 24), enforce_nonce: true,
   };
 }

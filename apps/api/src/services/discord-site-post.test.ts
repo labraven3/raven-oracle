@@ -86,10 +86,10 @@ test("embed fixes destination, limits mentions, anchors join and binds preview t
   assert.throws(() => message(config, { ...source, requirements: Array(60).fill({ label: "A lengthy requirement" }) }, cover), /does not fit/);
   for (const kind of ["raffle", "campaign"] as const) {
     const data = message(config, { ...source, kind }, cover);
-    const href = options.WEB_ORIGIN + (kind === "raffle" ? "/raffle/" : "/collabs/campaigns/") + source.id;
+    const href = options.WEB_ORIGIN + (kind === "raffle" ? "/raffles/" : "/collabs/campaigns/") + source.id;
     assert.equal(data.components.length, 1);
-    assert.deepEqual(data.components[0]!.components.map(b => b.url), [href + "#join", href]);
-    assert.deepEqual(data.components[0]!.components.map(b => b.label), ["Enter on Raven", "View details"]);
+    assert.deepEqual(data.components[0]!.components.map(b => b.url), [href + "?join=1#join", href]);
+    assert.deepEqual(data.components[0]!.components.map(b => b.label), ["Join Giveaway", "View details"]);
     assert.ok(data.components.every(row => row.components.every(button => button.style === 5)));
     assert.ok(data.embeds[0]!.author.name.startsWith("Hosted by "));
     assert.match(data.content, /omen from the Oracle/);
