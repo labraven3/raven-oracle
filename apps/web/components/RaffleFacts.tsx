@@ -39,7 +39,8 @@ export function RaffleTime({ at, relative = false, scheduled = false }: {
   const local = new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const value = scheduled && remaining <= 0 ? "Check status" : duration(remaining);
   return <time dateTime={at} title={local} className="tabular-nums">
-    {relative && remaining > 0 ? "In " : ""}{value}{relative ? " · " + local : ""}
+    {relative && remaining > 0 ? "In " : ""}{value}
+    {relative && <span className="block text-xs text-zinc-300">{local}</span>}
   </time>;
 }
 

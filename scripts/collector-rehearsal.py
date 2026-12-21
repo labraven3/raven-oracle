@@ -1,6 +1,7 @@
 """Five isolated roles against the real CI API. Synthetic data only."""
 import json
 import os
+from datetime import datetime, timedelta, timezone
 import shutil
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -221,6 +222,9 @@ with sync_playwright() as pw:
             {"id": campaign, "kind": "campaign", "title": "Test campaign", "state": "READY"}]}))
         posts = []
         raffle = "a9d8bdcb-b657-48f9-b16c-3b0658622209"
+        deadline = datetime.now(timezone.utc) + timedelta(hours=12, minutes=31)
+        end = deadline.isoformat(timespec="seconds").replace("+00:00", "Z")
+        unix_end = int(deadline.timestamp())
         invite = "https://discord.gg/7NTg7NbB8"
         x_url = "https://x.com/RavenOracle_"
 
@@ -234,7 +238,7 @@ with sync_playwright() as pw:
                 destination = "https://staging.ravenoracle.xyz" + ("/raffle/" + raffle if is_raffle else "/collabs/campaigns/" + campaign)
                 route.fulfill(json={
                     "success": True, "state": "PREVIEW", "channelName": "giveaways",
-                    "roleName": "Verified Raven" if is_raffle else "Test role", "digest": "a" * 64, "endsAt": "2030-01-01T00:00:00Z",
+                    "roleName": "Verified Raven" if is_raffle else "Test role", "digest": "a" * 64, "endsAt": end,
                     "announcement": "✦  A new omen from the Oracle. Entries are open.",
                     "links": [{"label": "Enter on Raven", "url": destination + "#join"},
                               {"label": "View details", "url": destination}],
@@ -254,7 +258,7 @@ with sync_playwright() as pw:
                                    {"name": "Type", "value": "Raffle" if is_raffle else "Whitelist campaign", "inline": True},
                                    {"name": "Spots", "value": "20" if is_raffle else "20 GTD · 40 FCFS", "inline": True},
                                    {"name": "Network", "value": "Solana", "inline": True},
-                                   {"name": "Ends", "value": "<t:1893456000:R> · <t:1893456000:f>", "inline": True},
+                                   {"name": "Ends", "value": f"<t:{unix_end}:R> · <t:{unix_end}:f>", "inline": True},
                                    {"name": "Notified role", "value": "<@&123456789012345678>", "inline": True},
                                    {"name": "Requirements", "value": "See requirements", "inline": False}]}})
 
@@ -277,6 +281,7 @@ with sync_playwright() as pw:
             x_url, invite, "https://staging.ravenoracle.xyz/collabs/campaigns/" + campaign + "#join",
             "https://staging.ravenoracle.xyz/collabs/campaigns/" + campaign]
         assert card.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        card.evaluate("el => el.scrollIntoView({behavior:'instant',block:'center'})")
         card.screenshot(path=str(output / f"discord-campaign-{width}.jpg"), type="jpeg", quality=90, animations="disabled")
         submit.click()
         expect(card.get_by_text("Posted to Discord.", exact=False)).to_be_visible()
@@ -320,18 +325,21 @@ with sync_playwright() as pw:
         expect(panel.get_by_text("Hosted by Raven Studio", exact=True)).to_be_visible()
         expect(panel.get_by_text("Description", exact=True)).to_be_visible()
         expect(panel.get_by_text("Requirements", exact=True)).to_be_visible()
-        expect(panel.locator("time")).to_have_attribute("datetime", "2030-01-01T00:00:00Z")
+        expect(panel.locator("time")).to_have_attribute("datetime", end)
         assert panel.locator("li a").evaluate_all("els => els.map(el => el.href)") == [x_url, invite]
         assert panel.locator('a[target="_blank"]').evaluate_all("els => els.map(el => el.href)") == [
             x_url, invite, "https://staging.ravenoracle.xyz/raffle/" + raffle + "#join",
             "https://staging.ravenoracle.xyz/raffle/" + raffle]
         assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        assert panel.locator("li a span").evaluate_all(
+            "els => els.length === 2 && els.every(el => getComputedStyle(el).textDecorationLine.includes('underline'))")
+        panel.evaluate("el => el.scrollIntoView({behavior:'instant',block:'center'})")
         panel.screenshot(path=str(output / f"discord-preview-{width}.jpg"), type="jpeg", quality=90, animations="disabled")
         panel.get_by_role("button", name="Cancel").click()
         assert len(posts) == 1
 
         sample = {"id": raffle, "title": "Nightfall", "prizeName": "Print", "prizeQuantity": 30, "winnerCount": 20,
-                  "startsAt": "2025-01-01T00:00:00Z", "endsAt": "2030-01-01T00:00:00Z", "status": "ACTIVE",
+                  "startsAt": "2025-01-01T00:00:00Z", "endsAt": end, "status": "ACTIVE",
                   "chainName": "Solana", "project": {"id": project, "name": "Raven Studio"}, "_count": {"entries": 7}}
         f.route(base + "/api/home", lambda route: route.fulfill(json={"success": True, "raffles": [sample], "projects": []}))
         detail = base + "/api/raffles/" + raffle

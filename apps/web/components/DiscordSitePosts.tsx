@@ -115,8 +115,8 @@ export default function DiscordSitePosts({ projectId, publishedId }: { projectId
           <article aria-label="Raven giveaway preview" className="rounded-md border-l-4 border-[#62cdbb] bg-[#1b1d26] p-4">
             <p className="text-xs font-semibold text-[#91e0d3]">{preview.embed.author.name}</p>
             <h3 className="mt-1.5 text-lg font-semibold text-white">{preview.embed.title}</h3>
-            <dl className="mt-4 grid grid-cols-3 gap-x-2 gap-y-4 text-sm">
-              {preview.embed.fields.map(f => <div key={f.name} className={!f.inline ? "col-span-full" : f.name === "Ends" ? "col-span-2" : "min-w-0"}>
+            <dl className="mt-4 grid grid-cols-6 gap-x-2 gap-y-4 text-sm">
+              {preview.embed.fields.map(f => <div key={f.name} className={!f.inline ? "col-span-full" : f.name === "Ends" || f.name === "Notified role" ? "col-span-3" : "col-span-2"}>
                 <dt className="text-xs font-semibold text-zinc-300">{f.name}</dt>
                 <dd className="mt-1 leading-relaxed text-zinc-100">
                   {f.name === "Ends" ? <RaffleTime at={preview.endsAt} relative />
@@ -124,12 +124,12 @@ export default function DiscordSitePosts({ projectId, publishedId }: { projectId
                     : f.name === "Requirements" ? <><ul className="list-disc space-y-1 pl-4 marker:text-[#62cdbb]">
                       {preview.requirements.map((item, i) => <li key={i}>
                         {item.url ? <a href={item.url} target="_blank" rel="noopener noreferrer"
-                          className="text-[#91e0d3] underline underline-offset-4">{item.label}</a> : item.label}
+                          className="focus-visible:outline-offset-4"><span className="text-[#91e0d3] underline underline-offset-4">{item.label}</span></a> : item.label}
                       </li>)}
                     </ul>
                     {!!preview.optionalLinks.length && <p className="mt-2 flex flex-wrap gap-x-3 text-xs text-zinc-300">Optional
                       {preview.optionalLinks.map(link => <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer"
-                        className="text-[#91e0d3] underline underline-offset-4">{link.label}</a>)}
+                        className="focus-visible:outline-offset-4"><span className="text-[#91e0d3] underline underline-offset-4">{link.label}</span></a>)}
                     </p>}</> : f.value}
                 </dd>
               </div>)}
