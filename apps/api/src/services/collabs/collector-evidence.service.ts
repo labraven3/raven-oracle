@@ -208,3 +208,9 @@ export async function resolveCollectorAppeal(campaignId: string, entryId: string
     return present(ctx, { ...entry, collectorAppeal: appeal }, result, resolutionAssessmentId);
   });
 }
+export async function listAppealCampaigns(actorId:string){
+return prisma.$transaction(async tx=>{
+await requireApprovedReviewer(tx,actorId);
+const rows=await tx.collectorAppeal.groupBy({by:["campaignId"],where:{resolvedAt:null},_count:{_all:true},take:100});
+return {campaigns:rows.map(r=>({campaignId:r.campaignId,pending:r._count._all}))};
+});}

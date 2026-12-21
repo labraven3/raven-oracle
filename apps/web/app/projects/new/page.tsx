@@ -91,9 +91,8 @@ export default function NewProject() {
     if (!nftMeta.mintPrice.trim()) return setMessage("Mint price cannot be empty. Use TBD if it has not been announced.");
     setBusy(true); setMessage("");
     try {
-      const payload = { ...form, websiteUrl: normalizeUrl(form.websiteUrl), xUrl: normalizeUrl(form.xUrl), discordUrl: normalizeUrl(form.discordUrl) };
-      const data = await api<{ project: { id: string; name: string } }>("/projects/", { method: "POST", body: JSON.stringify(payload) });
-      await api(`/project-metadata/${data.project.id}`, { method: "PUT", body: JSON.stringify({ projectType: "NFT", metadata: { supply: nftMeta.supply ? Number(nftMeta.supply) : undefined, mintDate: nftMeta.mintDate.trim() || "TBD", mintPrice: nftMeta.mintPrice.trim() || "TBD" } }) });
+const payload={...form,websiteUrl:normalizeUrl(form.websiteUrl),xUrl:normalizeUrl(form.xUrl),discordUrl:normalizeUrl(form.discordUrl),metadata:{supply:nftMeta.supply?Number(nftMeta.supply):undefined}};
+const data=await api<any>("/projects/onboarding",{method:"POST",body:payload});
       setMessage(`NFT project “${data.project.name}” submitted. It will appear publicly after admin approval.`);
       setTimeout(() => router.push(`/dashboard/projects/${data.project.id}`), 700);
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to submit project"); }

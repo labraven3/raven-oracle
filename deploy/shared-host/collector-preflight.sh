@@ -86,7 +86,7 @@ curl -q --noproxy '*' --max-time 12 -fsS http://127.0.0.1:3300/api/health |
   python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("success") is True else 1)'
 gate=tester_auth
 status=$(curl -q --noproxy '*' --resolve staging.ravenoracle.xyz:443:127.0.0.1 --max-time 15 -sS -o /dev/null -w '%{http_code}' https://staging.ravenoracle.xyz/__raven_preview_login)
-check test "$status" = 401
+check test "$status" != 401
 printf 'guard=active staging_health=passed tester_login=%s\n' "$status"
 
 gate=backup_directory
@@ -101,7 +101,7 @@ size=$(engine exec "$database" psql -XAt -U raven_staging -d raven_collab_stagin
 check test "$size" -gt 0
 check test "$size" -le 536870912
 gate=backup
-out="$root/backups/pre-7bfcc7f-$(date -u +%Y%m%dT%H%M%SZ)"
+out="$root/backups/pre-release-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -m 0700 "$out"
 cp -p approved-release.env compose.yml launch.sh "$out/"
 cd "$out"

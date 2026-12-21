@@ -11,7 +11,7 @@ export async function verifyCommunity(adminId: string, input: VerifyInput) {
     if (admin.role !== "ADMIN") fail(403, "ADMIN_REQUIRED");
     if (adminId === input.representativeId) fail(403, "SELF_VERIFICATION_FORBIDDEN");
     await activeUser(tx, input.representativeId);
-    const linked = await tx.socialAccount.findMany({ where: { userId: input.representativeId, provider: "DISCORD", isActive: true, disconnectedAt: null }, select: { providerAccountId: true }, take: 2 });
+    const linked = await tx.socialAccount.findMany({ where: { userId: input.representativeId, provider: "DISCORD", isActive: true, disconnectedAt: null, accessTokenEncrypted: { not: null } }, select: { providerAccountId: true }, take: 2 });
     if (linked.length !== 1 || !linked[0]) fail(409, "ONE_LINKED_DISCORD_ACCOUNT_REQUIRED");
     const existing = await tx.collabCommunity.findUnique({ where: { discordGuildId: input.discordGuildId } });
     if (existing) fail(409, "DISCORD_COMMUNITY_ALREADY_REGISTERED");

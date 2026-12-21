@@ -26,7 +26,7 @@ import { discoverCommunities,prepareCollabDraft } from "../services/collabs/inte
 import { collabReadiness } from "../services/collabs/readiness.service.js";
 import { getCollectorEligibilityPolicy, upsertCollectorEligibilityPolicy, lockCollectorEligibilityPolicy } from "../services/collabs/collector-eligibility.service.js";
 
-import { getMyCollectorEvidence, refreshMyCollectorEvidence, submitCollectorAppeal, listCollectorAppeals, resolveCollectorAppeal } from "../services/collabs/collector-evidence.service.js";
+import { getMyCollectorEvidence, refreshMyCollectorEvidence, submitCollectorAppeal, listCollectorAppeals, listAppealCampaigns, resolveCollectorAppeal } from "../services/collabs/collector-evidence.service.js";
 
 const router = Router();
 const adminRouter = Router();
@@ -61,7 +61,7 @@ const wrap = (handler: (req: Request) => Promise<unknown>) => async (req: Reques
 router.get("/witness/pending",enabled,wrap(()=>pendingWitnessReceipts()));
 router.get("/proofs/:campaignId", enabled, wrap(req => readPublicDrawReceipt(uuid.parse(req.params.campaignId))));
 router.use(enabled, requireUserAuth, requireActiveAccount);
-router.get("/my-registrations",wrap(req=>myProtectedRegistrations(actor(req))));
+router.get("/my-registrations",wrap(req=>myProtectedRegistrations(actor(req),req.query.cursor?uuid.parse(req.query.cursor):undefined)));
 router.get("/campaigns", wrap(() => listProtectedCampaigns()));
 router.get("/campaigns/:campaignId", wrap(req => protectedCampaign(uuid.parse(req.params.campaignId), actor(req))));
 router.post("/campaigns/:campaignId/register", wrap(req => {
@@ -121,6 +121,7 @@ router.post("/workspaces/:projectId/proposals/:agreementId/decision", wrap(req =
 // The diagnostic endpoint remains available when planning is disabled.
 adminRouter.get("/readiness",requireAdminAuth,wrap(req=>collabReadiness(actor(req))));
 adminRouter.use(enabled, requireAdminAuth);
+adminRouter.get("/collector-appeals", wrap(req => listAppealCampaigns(actor(req))));
 adminRouter.get("/campaigns/:campaignId/collector-appeals", wrap(req => listCollectorAppeals(uuid.parse(req.params.campaignId), actor(req))));
 adminRouter.post("/campaigns/:campaignId/collector-appeals/:entryId/review", wrap(req => resolveCollectorAppeal(uuid.parse(req.params.campaignId), uuid.parse(req.params.entryId), actor(req), req.body)));
 adminRouter.post("/workspaces/:projectId/mint-target",wrap(req=>reviewMintTarget(uuid.parse(req.params.projectId),actor(req),z.object({chain:z.string().regex(/^(?:solana:(?:mainnet|devnet)|eip155:[1-9][0-9]{0,14})$/),address:z.string().trim().min(32).max(44),verificationNote:z.string().trim().min(20).max(1000)}).strict().parse(req.body))));
