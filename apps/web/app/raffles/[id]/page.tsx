@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import RaffleFacts from "@/components/RaffleFacts";
 import { useParams, useRouter } from "next/navigation";
 import RaffleCaptchaGate from "../../../components/RaffleCaptchaGate";
 import { API_BASE_URL } from "@/lib/api-config";
@@ -20,6 +21,8 @@ type Raffle = {
   endsAt: string;
   status: string;
   winnerCount?: number;
+  chainName?: string | null;
+  replacementOpen?: boolean;
   entryRules?: unknown;
   project?: { id?: string; name?: string | null; logoUrl?: string | null; bannerUrl?: string | null } | null;
 };
@@ -241,12 +244,8 @@ export default function RafflePage() {
                 <div className="p-6 sm:p-8">
                   <div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><div className={`text-[9px] font-black tracking-[.2em] ${faint}`}>{raffle.project?.name ?? "Raven Oracle"}</div><h1 className="mt-2 break-words text-3xl font-semibold tracking-tight sm:text-5xl">{raffle.title}</h1></div>{raffle.project?.id && <Link href={`/projects/${raffle.project.id}`} className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-bold ${soft}`}>View Project →</Link>}</div>
                   <p className={`mt-4 max-w-3xl text-sm leading-7 ${muted}`}>{raffle.description || "Complete the community tasks to enter this giveaway."}</p>
-                  <div className="mt-7 grid gap-3 sm:grid-cols-4">
-                    <div className={`rounded-2xl border p-4 ${soft}`}><span className={`text-[8px] font-black tracking-[.16em] ${faint}`}>PRIZE</span><b className="mt-2 block break-words text-lg">{raffle.prizeName}</b></div>
-                    <div className={`rounded-2xl border p-4 ${soft}`}><span className={`text-[8px] font-black tracking-[.16em] ${faint}`}>WL SPOTS</span><b className="mt-2 block text-lg">{raffle.prizeQuantity}</b></div>
-                    <div className={`rounded-2xl border p-4 ${soft}`}><span className={`text-[8px] font-black tracking-[.16em] ${faint}`}>{type === "FCFS" ? "FORMAT" : "WINNERS"}</span><b className="mt-2 block text-lg">{type === "FCFS" ? "First eligible" : raffle.winnerCount ?? 1}</b></div>
-                    <div className={`rounded-2xl border p-4 ${soft}`}><span className={`text-[8px] font-black tracking-[.16em] ${faint}`}>ENDS IN</span><b className="mt-2 block text-lg">{countdown(raffle.endsAt)}</b></div>
-                  </div>
+                  <p className="mt-5 text-base font-semibold">{raffle.prizeName} × {raffle.prizeQuantity}</p>
+                  <div className="mt-4"><RaffleFacts raffle={raffle} fcfs={type === "FCFS"} /></div>
                 </div>
               </article>
 

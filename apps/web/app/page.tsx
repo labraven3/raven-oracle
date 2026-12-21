@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import RaffleFacts from "@/components/RaffleFacts";
 import styles from "@/components/navigation.module.css";
 import { API_BASE_URL } from "@/lib/api-config";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -12,6 +13,9 @@ type Raffle = {
   prizeName: string;
   prizeQuantity: number;
   endsAt: string;
+  winnerCount: number;
+  isFcfs?: boolean;
+  chainName?: string | null;
   startsAt?: string;
   status: string;
   raffleStatus?: string;
@@ -37,15 +41,6 @@ async function readHome() {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.message ?? "Unable to load live data");
   return data as { projects?: Project[]; raffles?: Raffle[] };
-}
-
-function remaining(value: string) {
-  const ms = new Date(value).getTime() - Date.now();
-  if (!Number.isFinite(ms) || ms <= 0) return "Ended";
-  const minutes = Math.floor(ms / 60000);
-  const days = Math.floor(minutes / 1440);
-  const hours = Math.floor((minutes % 1440) / 60);
-  return days ? `${days}d ${hours}h` : hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
 }
 
 function Logo({ src, name }: { src?: string | null; name: string }) {
@@ -212,7 +207,8 @@ export default function HomePage() {
                     <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${live ? (light ? "bg-emerald-100 text-emerald-800" : "bg-emerald-400/10 text-emerald-300") : (light ? "bg-slate-100 text-slate-700" : "bg-white/10 text-zinc-300")}`}>{live ? "Live" : (raffle.raffleStatus ?? raffle.status) === "SCHEDULED" ? "Upcoming" : (raffle.raffleStatus ?? raffle.status).toLowerCase()}</span>
                   </div>
                   <p className={`mt-4 text-sm ${muted}`}>{raffle.prizeName} × {raffle.prizeQuantity}</p>
-                  <div className={`mt-4 flex flex-wrap justify-between gap-2 border-t pt-4 text-xs ${light ? "border-slate-200" : "border-white/10"} ${muted}`}><span>{raffle._count ? `${raffle._count.entries.toLocaleString()} entries` : "Entry count unavailable"}</span><span>{live ? `Ends in ${remaining(raffle.endsAt)}` : raffle.startsAt ? `Starts ${new Date(raffle.startsAt).toLocaleDateString()}` : "Scheduled"}</span><span className={light ? "text-violet-700" : "text-violet-300"}>View →</span></div>
+                  <div className="mt-4"><RaffleFacts raffle={raffle} fcfs={raffle.isFcfs} /></div>
+                  <div className={`flex flex-wrap justify-between gap-2 text-xs ${muted}`}><span>{raffle._count ? `${raffle._count.entries.toLocaleString()} entries` : "Entry count unavailable"}</span><span className={light ? "text-violet-700" : "text-violet-300"}>View →</span></div>
                 </Link>;
               })}
             </div>

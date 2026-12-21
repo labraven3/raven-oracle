@@ -1,11 +1,11 @@
-import { projectCover } from "./discord-site-cover.js";
+import { postCover } from "./discord-site-cover.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { getProjectChains } from "./chain-config.service.js";
 import { activeUser, ensureIndependentPartner, lockCommunity, membership } from "./collabs/workspace.service.js";
 import { collabTermsHash } from "./collabs/partner-policy.js";
 import { campaignIsOpen, MIN_MEMBERSHIP_DAYS, PROTECTED_POLICY } from "./collabs/protected-policy.js";
-import { inspectDestination, message, preview, send, SitePostError, type Config, type Kind, type Source } from "./discord-site-message.js";
+import { inspectDestination, message, preview, raffleRequirements, send, SitePostError, type Config, type Kind, type Source } from "./discord-site-message.js";
 
 type Tx = Prisma.TransactionClient;
 type Target = { projectId: string; kind: Kind; sourceId: string };
@@ -64,17 +64,16 @@ async function source(tx: Tx, c: Config, actor: string, target: Target, chain: s
   if (kind === "raffle") {
     await tx.$queryRaw`SELECT id FROM "Raffle" WHERE id = ${id}::uuid AND "projectId" = ${projectId}::uuid FOR UPDATE`;
     const r = await tx.raffle.findFirst({ where: { id, projectId, status: "ACTIVE", cancelledAt: null },
-      include: { tasks: { where: { isRequired: true }, orderBy: { sortOrder: "asc" } } } });
+      include: { tasks: { where: { isRequired: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+        select: { type: true, target: true, targetUrl: true } } } });
     if (!r || (!p.collabWorkspace && r.createdByUserId !== actor) || posted(r.entryRules) ||
         !campaignIsOpen(r.startsAt, r.endsAt, new Date())) reject();
     const config = rules(r.entryRules);
     const fcfs = config.raffleType === "FCFS";
     if (fcfs && await tx.raffleEntry.count({ where: { raffleId: id, status: { in: ["PENDING", "ELIGIBLE"] } } }) >= r.winnerCount) reject();
-    const labels = { X_FOLLOW: "Follow on X", X_LIKE: "Like on X", X_REPOST: "Repost on X", DISCORD_JOIN: "Join Discord" };
-    const tasks = [...new Set(r.tasks.map(t => labels[t.type]))];
-    return { ...common, title: r.title, description: [r.description, "Prize: " + r.prizeName].filter(Boolean).join(" · "),
+    return { ...common, title: r.title, description: ["Prize: " + r.prizeName, r.description].filter(Boolean).join(" · "),
       type: fcfs ? "First come, first served" : "Raffle", spots: String(r.winnerCount), endsAt: r.endsAt,
-      network: chain, requirements: ["Raven account", ...tasks, "Submit wallet", config.captchaRequired ? "Captcha" : ""].filter(Boolean).join(" · ") };
+      network: chain, tasks: r.tasks, requirements: raffleRequirements(c, r.tasks, config.captchaRequired === true) };
   }
   if (!c.planning || p.category !== "NFT" || !p.collabWorkspace) reject();
   const row = await tx.protectedCollabCampaign.findFirst({ where: { id, status: "OPEN",
@@ -90,8 +89,11 @@ async function source(tx: Tx, c: Config, actor: string, target: Target, chain: s
   return { ...common, title: p.name + " × " + a.communityName, type: "Whitelist campaign",
     description: "Register interest for " + a.communityName + ". Registration does not guarantee a spot.",
     spots: a.gtd + " GTD · " + a.fcfs + " FCFS", endsAt: row.closesAt, network: a.mintChain ?? chain,
-    requirements: "Link Discord · Joined this server at least " + MIN_MEMBERSHIP_DAYS +
-      " days before opening · Project team, proposer and partner representative excluded" };
+    requirements: [
+      { label: "Link your Discord account" },
+      { label: "Joined this server at least " + MIN_MEMBERSHIP_DAYS + " days before opening" },
+      { label: "Project team, proposer and partner representative excluded" },
+    ] };
 }
 
 // Only the committed claim holder may make the remote write. A crash leaves PENDING for manual reconciliation.
@@ -118,8 +120,8 @@ export async function sitePost(c: Config, actor: string, target: Target, confirm
     // image bytes out of the preview JSON, audit log and remote POST body.
     const artwork = await tx.project.findUniqueOrThrow({ where: { id: projectId },
       select: { bannerUrl: true, logoUrl: true } });
-    const reviewed = { ...current.s, coverFile: projectCover(artwork)?.filename ?? null };
-    const data = preview(c, reviewed, destination);
+    const cover = postCover(current.s.id, projectId, artwork);
+    const data = preview(c, current.s, destination, cover);
     if (confirmation === undefined) return { state: "PREVIEW" as const, ...data };
     if (confirmation !== data.digest) throw new SitePostError(409, "Giveaway or destination changed. Review the new preview.");
     const fields = { actorId: actor, guildId: c.guild, channelId: c.channel, roleId: c.role,
@@ -127,16 +129,16 @@ export async function sitePost(c: Config, actor: string, target: Target, confirm
     await tx.discordSitePost.upsert({ where: key, create: { ...target, ...fields }, update: fields });
     await tx.auditLog.create({ data: { actorUserId: actor, action: "ADMIN_ACTION", entityType: "DiscordSitePost",
       entityId: sourceId, summary: "Discord giveaway post requested", metadata: { projectId, kind, ...fields } } });
-    return { state: "CLAIMED" as const, payload: message(c, reviewed) };
+    return { state: "CLAIMED" as const, payload: message(c, current.s, cover), cover };
   });
   if (claim.state !== "CLAIMED") return claim;
-  const result = await send(c, claim.payload);
+  const { media, ...result } = await send(c, claim.payload, claim.cover);
   await prisma.$transaction(async tx => {
     await tx.discordSitePost.update({ where: key, data: result });
     await tx.auditLog.create({ data: { actorUserId: actor, action: "ADMIN_ACTION", entityType: "DiscordSitePost",
-      entityId: sourceId, summary: "Discord giveaway delivery " + result.state, metadata: { kind, projectId, ...result } } });
+      entityId: sourceId, summary: "Discord giveaway delivery " + result.state, metadata: { kind, projectId, ...result, media } } });
   });
   if (result.state === "REJECTED") throw new SitePostError(502, "Discord rejected the post. Check channel permissions or rate limits and preview again.");
   if (result.state === "UNKNOWN") throw new SitePostError(502, "Delivery unconfirmed. Check Discord. Further sends are blocked.");
-  return { state: "SENT" as const };
+  return { state: "SENT" as const, media };
 }

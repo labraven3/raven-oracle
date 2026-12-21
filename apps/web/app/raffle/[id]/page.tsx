@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import RaffleFacts from "@/components/RaffleFacts";
 import { useParams, useRouter } from "next/navigation";
 import RaffleCaptchaGate from "../../../components/RaffleCaptchaGate";
 import { API_BASE_URL } from "@/lib/api-config";
 
 type User = { username?: string | null; displayName?: string | null };
 type Wallet = { id: string; address: string; chain: "EVM" | "SOLANA"; network: string; status?: string };
-type Raffle = { id: string; title: string; description?: string | null; prizeName: string; prizeDescription?: string | null; prizeQuantity: number; startsAt: string; endsAt: string; status: string; winnerCount?: number; entryRules?: unknown; project?: { id?: string; name?: string | null; logoUrl?: string | null; bannerUrl?: string | null; xUrl?: string | null; discordUrl?: string | null } | null };
+type Raffle = { id: string; title: string; description?: string | null; prizeName: string; prizeDescription?: string | null; prizeQuantity: number; startsAt: string; endsAt: string; status: string; winnerCount?: number; chainName?: string | null; replacementOpen?: boolean; entryRules?: unknown; project?: { id?: string; name?: string | null; logoUrl?: string | null; bannerUrl?: string | null; xUrl?: string | null; discordUrl?: string | null } | null };
 type Task = { id: string; type: "X_FOLLOW" | "X_LIKE" | "X_REPOST" | "DISCORD_JOIN"; title: string; description?: string | null; target: string; targetUrl?: string | null; isRequired: boolean; sortOrder?: number };
 type Result = { taskId: string; verified: boolean; reason?: string | null };
 type Entry = { id: string; status: string; walletAddressSnapshot?: string | null; captchaPassed?: boolean | null; enteredAt: string };
@@ -43,7 +44,6 @@ function timeLeft(value: string) {
   const hours = Math.floor((minutes % 1440) / 60);
   return days ? `${days}d ${hours}h` : `${hours}h ${minutes % 60}m`;
 }
-function dateLabel(value: string) { return new Date(value).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }); }
 function rules(value: unknown) { return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}; }
 
 export default function FastRafflePage() {
@@ -203,11 +203,16 @@ export default function FastRafflePage() {
                     <div className="mt-4 text-[9px] font-black uppercase tracking-[.18em] text-slate-400">{raffle.status}</div>
                     <h1 className="mt-2 text-3xl font-semibold">{raffle.project?.name || raffle.title}</h1>
                     <p className="mt-1 text-sm text-slate-500">{raffle.title}</p>
-                    <div className="mt-4 flex gap-3 text-xs text-slate-400"><span>{required.length} tasks</span><span>•</span><span>{raffle.winnerCount || 1} winners</span></div>
+                    <div className="mt-4 flex gap-3 text-xs text-slate-400"><span>{required.length} tasks</span><span>•</span><span>{rules(raffle.entryRules).raffleType === "FCFS" ? "First come, first served" : "Raffle"}</span></div>
                   </div>
                   <div className="relative min-h-[330px] overflow-hidden bg-slate-200 dark:bg-[#17131f]">{raffle.project?.bannerUrl ? <img src={raffle.project.bannerUrl} alt="" className="h-full w-full object-cover" /> : <div className="h-full w-full bg-gradient-to-br from-slate-300 to-violet-600" />}<div className="absolute bottom-5 left-5 right-5 rounded-xl bg-black/40 p-4 text-white backdrop-blur"><div className="text-[9px] uppercase tracking-[.18em] text-white/60">Prize</div><div className="mt-1 text-lg font-semibold">{raffle.prizeName}</div></div></div>
                 </div>
-                <div className="grid border-t border-slate-200 sm:grid-cols-3 dark:border-white/10"><div className="p-5"><div className="text-[9px] uppercase tracking-[.15em] text-slate-400">Ends</div><div className="mt-1 text-sm font-semibold">{dateLabel(raffle.endsAt)}</div></div><div className="border-t border-slate-200 p-5 sm:border-x sm:border-t-0 dark:border-white/10"><div className="text-[9px] uppercase tracking-[.15em] text-slate-400">Time left</div><div className="mt-1 text-sm font-semibold">{timeLeft(raffle.endsAt)}</div></div><div className="border-t border-slate-200 p-5 sm:border-t-0 dark:border-white/10"><div className="text-[9px] uppercase tracking-[.15em] text-slate-400">Winners</div><div className="mt-1 text-sm font-semibold">{raffle.winnerCount || 1}</div></div></div>
+                <div aria-label="Giveaway summary" className="px-4 sm:px-6">
+                  <RaffleFacts raffle={raffle} fcfs={rules(raffle.entryRules).raffleType === "FCFS"} />
+                  {!raffle.replacementOpen && <p className="pb-4 text-xs opacity-75">
+                    Deadline · <time dateTime={raffle.endsAt}>{new Date(raffle.endsAt).toLocaleString()}</time>
+                  </p>}
+                </div>
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-white/10 dark:bg-[#0d0c11]"><div className="text-[9px] font-black uppercase tracking-[.18em] text-violet-500">Giveaway information</div><h2 className="mt-2 text-xl font-semibold">About this giveaway</h2>{raffle.description && <p className="mt-4 text-sm leading-7 text-slate-500">{raffle.description}</p>}{raffle.prizeDescription && <p className="mt-3 text-sm leading-7 text-slate-500">{raffle.prizeDescription}</p>}</div>
             </section>

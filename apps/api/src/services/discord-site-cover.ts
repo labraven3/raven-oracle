@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 type Artwork = { bannerUrl: string | null; logoUrl: string | null };
@@ -31,3 +32,17 @@ export function defaultCover(id: string) {
   const index = createHash("sha256").update("raven-omen-v1/" + id).digest().readUInt8(0) % 2;
   return index === 0 ? "/omens/dawn.jpg" : "/omens/aurora.jpg";
 }
+
+// Resolve only the two packaged files or validated bytes from this project.
+// The public URL is for preview. Discord receives the reviewed bytes directly.
+export function postCover(id: string, projectId: string, artwork: Artwork) {
+  const file = projectCover(artwork);
+  if (file) return { ...file, path: "/api/discord/site-posts/covers/" + projectId + "/" + file.filename };
+  const path = defaultCover(id);
+  const bytes = readFileSync(new URL("../../../web/public" + path, import.meta.url));
+  if (bytes.length < 32 || bytes.length > 1_500_000 || bytes.toString("hex", 0, 3) !== "ffd8ff" || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9)
+    throw new Error("Missing or invalid Raven cover");
+  const filename = createHash("sha256").update(bytes).digest("hex") + ".jpg";
+  return { bytes, filename, mime: "image/jpeg", path };
+}
+export type PostCover = ReturnType<typeof postCover>;

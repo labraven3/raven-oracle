@@ -1,3 +1,4 @@
+import { getProjectChains } from "../services/chain-config.service.js";
 import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
 
@@ -31,7 +32,7 @@ router.get("/", async (_req, res, next) => {
         take: 30,
         select: {
           id: true, title: true, description: true, prizeName: true, prizeQuantity: true,
-          startsAt: true, endsAt: true, status: true, winnerCount: true,
+          startsAt: true, endsAt: true, status: true, winnerCount: true, entryRules: true,
           project: { select: { id: true, name: true, logoUrl: true, bannerUrl: true } },
           _count: { select: { entries: true, winners: true, tasks: true } },
         },
@@ -56,13 +57,17 @@ router.get("/", async (_req, res, next) => {
     }));
     const raffleMetadataByProject = new Map(raffleProjectMetadata);
 
-    const normalizedRaffles = raffles.map((raffle) => {
+    const chains = new Map((raffleProjectIds.length ? await getProjectChains(raffleProjectIds) : [])
+      .map(row => [row.projectId, row.chainName]));
+    const normalizedRaffles = raffles.map(({ entryRules, ...raffle }) => {
       let status = raffle.status;
       if (status === "SCHEDULED" && now >= raffle.startsAt && now < raffle.endsAt) status = "ACTIVE";
       if ((status === "SCHEDULED" || status === "ACTIVE") && now >= raffle.endsAt) status = "CLOSED";
       return {
         ...raffle,
         status,
+        isFcfs: !!entryRules && typeof entryRules === "object" && !Array.isArray(entryRules) && entryRules.raffleType === "FCFS",
+        chainName: raffle.project ? chains.get(raffle.project.id) ?? null : null,
         project: raffle.project
           ? { ...raffle.project, metadata: raffleMetadataByProject.get(raffle.project.id) ?? {} }
           : null,

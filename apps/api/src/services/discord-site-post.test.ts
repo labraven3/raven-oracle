@@ -1,8 +1,8 @@
-import { defaultCover, projectCover } from "./discord-site-cover.js";
+import { defaultCover, postCover, projectCover } from "./discord-site-cover.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { env } from "../config/env.js";
-import { destination, message, preview, sitePostConfig, type Source } from "./discord-site-message.js";
+import { destination, message, preview, raffleRequirements, sitePostConfig, type Source } from "./discord-site-message.js";
 
 const app = "151111111111111111", guild = "151111111111111112", channel = "151111111111111113";
 const role = "151111111111111114", botRole = "151111111111111115";
@@ -26,7 +26,7 @@ test("site posts require isolated staging, project binding and an explicit guild
 test("guild, channel, member and role permission overwrites are enforced without escalation", () => {
   const roles = [
     { id: guild, permissions: "1024", name: "everyone", mentionable: false },
-    { id: botRole, permissions: "18432", name: "Raven", mentionable: false },
+    { id: botRole, permissions: "51200", name: "Raven", mentionable: false },
     { id: role, permissions: "0", name: "Members", mentionable: false },
   ];
   const member = { user: { id: app, bot: true }, roles: [botRole] };
@@ -37,6 +37,7 @@ test("guild, channel, member and role permission overwrites are enforced without
   assert.throws(() => check({ permission_overwrites: [] }), /restricted/);
   assert.throws(() => check({ permission_overwrites: [overwrite, { id: app, type: 1, deny: "131072", allow: "0" }] }), /restricted/);
   assert.throws(() => check({ permission_overwrites: [{ ...overwrite, deny: "16384" }] }), /Embed Links/);
+  assert.throws(() => check({ permission_overwrites: [{ ...overwrite, deny: "32768" }] }), /Attach Files/);
   assert.throws(() => check({ guild_id: app }));
   assert.throws(() => check({ type: 1 }));
   assert.throws(() => destination(config, ch, roles.slice(0, 2), member));
@@ -48,38 +49,72 @@ test("embed fixes destination, limits mentions, anchors join and binds preview t
   const source: Source = { projectId, id: "26bd41cf-11a8-4187-a13b-9e799030f8ea", kind: "raffle",
     title: "@everyone <@1234> [bad](https://evil.example) " + "🎉".repeat(300), host: "@here",
     description: "Test", endsAt: new Date("2030-01-01"), network: "Solana", type: "Raffle", spots: "2",
-    requirements: "Join Discord" };
-  const body = message(config, source);
+    requirements: raffleRequirements(config, [
+      { type: "X_FOLLOW", target: "@RavenOracle_", targetUrl: "https://x.com/RavenOracle_" },
+      { type: "DISCORD_JOIN", target: guild, targetUrl: config.invite },
+    ], true) };
+  const cover = postCover(source.id, projectId, { logoUrl: null, bannerUrl: null });
+  const body = message(config, source, cover);
   assert.deepEqual(body.allowed_mentions, { parse: [], roles: [role] });
   assert.ok(body.content.startsWith("<@&" + role + ">"));
-  assert.doesNotMatch(JSON.stringify(body.embeds), /@|evil.example|local-fixture/);
-  assert.ok(body.embeds[0]!.title.length <= 256);
-  assert.deepEqual(body.embeds[0]!.fields.map(f => f.name), ["Entry window", "On offer", "Chain", "Before you enter"]);
+  assert.doesNotMatch(JSON.stringify(body.embeds), /@everyone|@here|<@1234>|evil.example|local-fixture/);
+  assert.equal((JSON.stringify(body.embeds).match(/<@&\d+>/g) ?? []).join(""), "<@&" + role + ">");
+  const embed = body.embeds[0]!;
+  assert.ok(embed.title.length <= 256);
+  assert.deepEqual(embed.fields.map(f => f.name), ["Description", "Type", "Spots", "Network", "Ends", "Notified role", "Requirements"]);
+  assert.equal(embed.fields[4]!.value, "<t:1893456000:R> · <t:1893456000:f>");
+  const requirements = embed.fields[6]!.value;
+  assert.ok(requirements.includes("• [Follow @RavenOracle_ on X](https://x.com/RavenOracle_)"));
+  assert.ok(requirements.includes("• [Join Discord](" + config.invite + ")"));
+  assert.ok(!requirements.includes("Optional"));
+  assert.ok(requirements.includes("captcha"));
   const target = { roleName: "Members", channelName: "giveaways" };
-  assert.notEqual(preview(config, source, target).digest, preview(config, { ...source, spots: "5" }, target).digest);
-  assert.notEqual(preview(config, source, target).digest, preview({ ...config, channel: guild }, source, target).digest);
-  const first = preview(config, source, target);
-  const rotated = preview({ ...config, invite: "https://discord.gg/Replacement" }, source, target);
-  assert.notEqual(first.digest, rotated.digest);
-  assert.equal(rotated.links[1]![2]!.url, "https://discord.gg/Replacement");
-  const changed = preview(config, { ...source, coverFile: "a".repeat(64) + ".png" }, target);
+  const first = preview(config, source, target, cover);
+  assert.notEqual(first.digest, preview(config, { ...source, spots: "5" }, target, cover).digest);
+  assert.notEqual(first.digest, preview({ ...config, channel: guild }, source, target, cover).digest);
+  const rotated = { ...config, invite: "https://discord.gg/Replacement" };
+  const noTasks = { ...source, requirements: raffleRequirements(config, [], false) };
+  const updated = preview(rotated, noTasks, target, cover);
+  assert.notEqual(preview(config, noTasks, target, cover).digest, updated.digest);
+  assert.equal(updated.optionalLinks[1]!.url, rotated.invite);
+  assert.ok(updated.embed.fields[6]!.value.includes("Optional · [Raven on X]"));
+  const changed = preview(config, source, target, { ...cover, filename: "a".repeat(64) + ".png" });
   assert.notEqual(first.digest, changed.digest);
-  assert.ok(changed.embed.image.url.startsWith(options.WEB_ORIGIN + "/api/discord/site-posts/covers/" + projectId + "/"));
+  assert.match(first.embed.image.url, /^https:\/\/staging\.ravenoracle\.xyz\/omens\/(dawn|aurora)\.jpg$/);
+  assert.equal(cover.mime, "image/jpeg");
+  assert.ok(cover.bytes.length > 100_000);
+  assert.throws(() => message(config, { ...source, requirements: Array(60).fill({ label: "A lengthy requirement" }) }, cover), /does not fit/);
   for (const kind of ["raffle", "campaign"] as const) {
-    const data = message(config, { ...source, kind });
+    const data = message(config, { ...source, kind }, cover);
     const href = options.WEB_ORIGIN + (kind === "raffle" ? "/raffle/" : "/collabs/campaigns/") + source.id;
+    assert.equal(data.components.length, 1);
     assert.deepEqual(data.components[0]!.components.map(b => b.url), [href + "#join", href]);
     assert.deepEqual(data.components[0]!.components.map(b => b.label), ["Enter on Raven", "View details"]);
-    assert.deepEqual(data.components[1]!.components.map(b => [b.label, b.url]), [
-      ["Raven Oracle", options.WEB_ORIGIN], ["X", "https://x.com/RavenOracle_"], ["Discord", "https://discord.gg/7NTg7NbB8"],
-    ]);
     assert.ok(data.components.every(row => row.components.every(button => button.style === 5)));
-    assert.ok(data.embeds[0]!.author.name.endsWith("Raffle"));
+    assert.ok(data.embeds[0]!.author.name.startsWith("Hosted by "));
     assert.match(data.content, /omen from the Oracle/);
-    assert.match(data.embeds[0]!.image.url, /^https:\/\/staging\.ravenoracle\.xyz\/omens\/(dawn|aurora)\.jpg$/);
-    assert.equal(data.embeds[0]!.image.url, preview(config, source, target).embed.image.url);
+    assert.equal(data.embeds[0]!.image.url, "attachment://" + cover.filename);
+    assert.equal(data.attachments[0]!.filename, cover.filename);
     assert.ok(data.enforce_nonce && data.nonce.length <= 25);
   }
+});
+
+test("required tasks cannot turn a lookalike address or another project into a Raven link", () => {
+  const rows = raffleRequirements(config, [
+    { type: "X_FOLLOW", target: "RavenOracle_", targetUrl: "https://x.com/RavenOracle_?x=bad" },
+    { type: "X_FOLLOW", target: "someone_else", targetUrl: "https://x.com/RavenOracle_" },
+    { type: "DISCORD_JOIN", target: guild, targetUrl: "https://discord.gg.evil.example/invite" },
+    { type: "DISCORD_JOIN", target: channel, targetUrl: config.invite },
+    { type: "X_LIKE", target: "@everyone", targetUrl: null },
+  ], false);
+  assert.ok(rows.every(r => !r.url));
+  assert.doesNotMatch(JSON.stringify(rows), /@everyone|evil|someone_else/);
+  const [follow, join] = raffleRequirements(config, [
+    { type: "X_FOLLOW", target: "https://x.com/RavenOracle_", targetUrl: null },
+    { type: "DISCORD_JOIN", target: config.invite, targetUrl: config.invite },
+  ], false).slice(1);
+  assert.equal(follow?.url, "https://x.com/RavenOracle_");
+  assert.equal(join?.url, config.invite);
 });
 
 test("Discord invitations accept only exact invite URLs and support rotation", () => {

@@ -220,41 +220,50 @@ with sync_playwright() as pw:
         m.route(post_api, lambda route: route.fulfill(json={"success": True, "items": [
             {"id": campaign, "kind": "campaign", "title": "Test campaign", "state": "READY"}]}))
         posts = []
+        raffle = "a9d8bdcb-b657-48f9-b16c-3b0658622209"
+        invite = "https://discord.gg/7NTg7NbB8"
+        x_url = "https://x.com/RavenOracle_"
 
         def post_fixture(route):
-            assert route.request.url == post_api + "/campaign/" + campaign
+            is_raffle = route.request.url == post_api + "/raffle/" + raffle
+            assert is_raffle or route.request.url == post_api + "/campaign/" + campaign
             if route.request.method == "POST":
                 posts.append(route.request.post_data_json)
-                route.fulfill(json={"success": True, "state": "SENT"})
+                route.fulfill(json={"success": True, "state": "SENT", "media": {"width": 1902, "height": 827, "proxy": True}})
             else:
-                destination = "https://staging.ravenoracle.xyz/collabs/campaigns/" + campaign
+                destination = "https://staging.ravenoracle.xyz" + ("/raffle/" + raffle if is_raffle else "/collabs/campaigns/" + campaign)
                 route.fulfill(json={
                     "success": True, "state": "PREVIEW", "channelName": "giveaways",
-                    "roleName": "Test role", "digest": "a" * 64, "endsAt": "2030-01-01T00:00:00Z",
+                    "roleName": "Verified Raven" if is_raffle else "Test role", "digest": "a" * 64, "endsAt": "2030-01-01T00:00:00Z",
                     "announcement": "✦  A new omen from the Oracle. Entries are open.",
-                    "links": [
-                        [{"label": "Enter on Raven", "url": destination + "#join"},
-                         {"label": "View details", "url": destination}],
-                        [{"label": "Raven Oracle", "url": "https://staging.ravenoracle.xyz"},
-                         {"label": "X", "url": "https://x.com/RavenOracle_"},
-                         {"label": "Discord", "url": "https://discord.gg/7NTg7NbB8"}]],
+                    "links": [{"label": "Enter on Raven", "url": destination + "#join"},
+                              {"label": "View details", "url": destination}],
+                    "requirements": [{"label": "Link X and Discord to your Raven account"},
+                                     {"label": "Follow @RavenOracle_ on X", "url": x_url},
+                                     {"label": "Join Discord", "url": invite},
+                                     {"label": "Submit your wallet address"}] if is_raffle else [
+                                     {"label": "Link your Discord account"}, {"label": "Join the verified community"}],
+                    "optionalLinks": [] if is_raffle else [{"label": "Raven on X", "url": x_url}, {"label": "Raven Discord", "url": invite}],
                     "embed": {
-                        "author": {"name": "Raven Studio  ·  Whitelist campaign"},
-                        "title": "Raven Studio × Nightfall",
+                        "author": {"name": "Hosted by Raven Studio"},
+                        "title": "Nightfall · First flight" if is_raffle else "Raven Studio × Nightfall",
                         "image": {"url": "https://staging.ravenoracle.xyz/omens/" + ("aurora" if width == 1440 else "dawn") + ".jpg"},
                         "footer": {"text": "Raven Oracle  ·  Staging test  ·  No mint rights"},
-                        "description": "Register interest for Nightfall. Registration does not guarantee a spot.",
-                        "fields": [{"name": "Entry window", "value": "Closes soon", "inline": True},
-                                   {"name": "On offer", "value": "20 GTD · 40 FCFS", "inline": True},
-                                   {"name": "Chain", "value": "Solana", "inline": True},
-                                   {"name": "Before you enter", "value": "Link Discord · Join the verified community", "inline": False}]}})
+                        "fields": [{"name": "Description", "value": "Prize: Nightfall print · A limited run of 20 signed prints." if is_raffle else
+                                    "Register interest for Nightfall. Registration does not guarantee a spot.", "inline": False},
+                                   {"name": "Type", "value": "Raffle" if is_raffle else "Whitelist campaign", "inline": True},
+                                   {"name": "Spots", "value": "20" if is_raffle else "20 GTD · 40 FCFS", "inline": True},
+                                   {"name": "Network", "value": "Solana", "inline": True},
+                                   {"name": "Ends", "value": "<t:1893456000:R> · <t:1893456000:f>", "inline": True},
+                                   {"name": "Notified role", "value": "<@&123456789012345678>", "inline": True},
+                                   {"name": "Requirements", "value": "See requirements", "inline": False}]}})
 
         m.route(post_api + "/**", post_fixture)
         visit(m, "/collabs/workspace?projectId=" + project, "Collaboration workspace")
         card = m.locator("#discord-post")
         review_button = card.get_by_role("button", name="Preview Discord post")
         review_button.click()
-        expect(card.get_by_text("@Test role")).to_be_visible()
+        expect(card.get_by_text("@Test role", exact=True)).to_have_count(2)
         expect(card.get_by_text("#giveaways")).to_be_visible()
         card.get_by_role("button", name="Cancel").click()
         assert not posts
@@ -265,18 +274,17 @@ with sync_playwright() as pw:
         cover = card.get_by_role("img", name="Giveaway cover")
         assert cover.evaluate("el => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0")
         assert card.locator('a[target="_blank"]').evaluate_all("els => els.map(el => el.href)") == [
-            "https://staging.ravenoracle.xyz/collabs/campaigns/" + campaign + "#join",
-            "https://staging.ravenoracle.xyz/collabs/campaigns/" + campaign,
-            "https://staging.ravenoracle.xyz/", "https://x.com/RavenOracle_", "https://discord.gg/7NTg7NbB8"]
+            x_url, invite, "https://staging.ravenoracle.xyz/collabs/campaigns/" + campaign + "#join",
+            "https://staging.ravenoracle.xyz/collabs/campaigns/" + campaign]
         assert card.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
-        card.screenshot(path=str(output / f"discord-preview-{width}.jpg"), type="jpeg", quality=90, animations="disabled")
+        card.screenshot(path=str(output / f"discord-campaign-{width}.jpg"), type="jpeg", quality=90, animations="disabled")
         submit.click()
         expect(card.get_by_text("Posted to Discord.", exact=False)).to_be_visible()
+        expect(card.get_by_text("Image proxy URL returned.", exact=False)).to_be_visible()
         expect(submit).to_have_count(0)
         assert posts == [{"digest": "a" * 64}]
         # The new raffle must be selected even when another item is already open.
         creator_api = base + "/api/projects/" + project
-        raffle = "a9d8bdcb-b657-48f9-b16c-3b0658622209"
         published = []
         f.route(creator_api + "/manage", lambda route: route.fulfill(json={"success": True, "project": {
             "id": project, "name": "Discord UI rehearsal", "category": "NFT", "status": "APPROVED",
@@ -306,7 +314,41 @@ with sync_playwright() as pw:
         expect(selector).to_have_value(raffle)
         expect(f.locator("#discord-post a")).to_have_attribute("href", "/raffle/" + raffle)
         assert published == ["Staging print"] and len(posts) == 1
-        print("Discord UI fixture passed", width, "creator focus, CM preview, omen cover, five links, cancel, explicit post", flush=True)
+        panel = f.locator("#discord-post")
+        panel.get_by_role("button", name="Preview Discord post").click()
+        expect(panel.get_by_role("button", name="Post to Discord")).to_be_enabled()
+        expect(panel.get_by_text("Hosted by Raven Studio", exact=True)).to_be_visible()
+        expect(panel.get_by_text("Description", exact=True)).to_be_visible()
+        expect(panel.get_by_text("Requirements", exact=True)).to_be_visible()
+        expect(panel.locator("time")).to_have_attribute("datetime", "2030-01-01T00:00:00Z")
+        assert panel.locator("li a").evaluate_all("els => els.map(el => el.href)") == [x_url, invite]
+        assert panel.locator('a[target="_blank"]').evaluate_all("els => els.map(el => el.href)") == [
+            x_url, invite, "https://staging.ravenoracle.xyz/raffle/" + raffle + "#join",
+            "https://staging.ravenoracle.xyz/raffle/" + raffle]
+        assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        panel.screenshot(path=str(output / f"discord-preview-{width}.jpg"), type="jpeg", quality=90, animations="disabled")
+        panel.get_by_role("button", name="Cancel").click()
+        assert len(posts) == 1
+
+        sample = {"id": raffle, "title": "Nightfall", "prizeName": "Print", "prizeQuantity": 30, "winnerCount": 20,
+                  "startsAt": "2025-01-01T00:00:00Z", "endsAt": "2030-01-01T00:00:00Z", "status": "ACTIVE",
+                  "chainName": "Solana", "project": {"id": project, "name": "Raven Studio"}, "_count": {"entries": 7}}
+        f.route(base + "/api/home", lambda route: route.fulfill(json={"success": True, "raffles": [sample], "projects": []}))
+        detail = base + "/api/raffles/" + raffle
+        f.route(detail, lambda route: route.fulfill(json={"success": True, "raffle": sample}))
+        f.route(detail + "/tasks", lambda route: route.fulfill(json={"success": True, "tasks": []}))
+        f.route(detail + "/entries/me", lambda route: route.fulfill(status=404, json={"success": False}))
+        for path in ("/", "/raffle/" + raffle, "/raffles/" + raffle):
+            f.goto(base + path, wait_until="domcontentloaded")
+            facts = f.locator('dl[aria-label="Raffle facts"]')
+            expect(facts).to_be_visible(timeout=12000)
+            expect(facts.locator("dt")).to_have_text(["Raffle ends in", "Winners", "Blockchain"])
+            expect(facts.locator("dd").nth(1)).to_have_text("20")
+            expect(facts.locator("dd").nth(2)).to_have_text("Solana")
+            assert facts.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            if path == "/":
+                facts.locator("xpath=ancestor::a").screenshot(path=str(output / f"raffle-card-{width}.jpg"), type="jpeg", quality=90)
+        print("Discord UI fixture passed", width, "two buttons, linked requirements, cover, receipt, cancel, explicit post and raffle facts", flush=True)
         for context in (collector, reviewer, partner, cm, founder):
             context.close()
     browser.close()

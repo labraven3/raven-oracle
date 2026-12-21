@@ -1,4 +1,4 @@
-import { defaultCover } from "./discord-site-cover.js";
+import type { PostCover } from "./discord-site-cover.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { env } from "../config/env.js";
@@ -6,9 +6,12 @@ import { snowflake } from "./discord-giveaway.js";
 
 const origin = "https://staging.ravenoracle.xyz";
 export type Kind = "campaign" | "raffle";
+type Requirement = { label: string; url?: string };
+type Task = { type: "X_FOLLOW" | "X_LIKE" | "X_REPOST" | "DISCORD_JOIN"; target: string; targetUrl: string | null };
+const ravenX = "https://x.com/RavenOracle_";
 export type Source = { kind: Kind; id: string; projectId: string; host: string; title: string;
-  description: string; type: string; spots: string; endsAt: Date; network: string; requirements: string;
-  coverFile?: string | null };
+  description: string; type: string; spots: string; endsAt: Date; network: string; requirements: Requirement[];
+  tasks?: Task[] };
 export class SitePostError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -57,6 +60,8 @@ export function destination(c: Config, channelBody: unknown, roleBody: unknown, 
     apply(rows.filter(r => r.type === 1 && r.id === c.app));
     if ((effective & 19456n) !== 19456n)
       throw new SitePostError(409, "Raven needs View Channel, Send Messages and Embed Links in this channel.");
+    if (!(effective & 32768n))
+      throw new SitePostError(409, "The bot needs Attach Files in this channel for the giveaway cover. Nothing sent.");
     if (!target.mentionable && !(effective & 131072n))
       throw new SitePostError(409, "The configured role is restricted. Ask a server manager to review mention permissions. Nothing sent.");
   }
@@ -64,10 +69,10 @@ export function destination(c: Config, channelBody: unknown, roleBody: unknown, 
 }
 
 const base = "https://discord.com/api/v10";
-function request(c: Config, path: string, payload?: unknown) {
-  return fetch(base + path, { method: payload ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(6500),
-    headers: { Authorization: "Bot " + c.token, "Content-Type": "application/json" },
-    ...(payload ? { body: JSON.stringify(payload) } : {}) });
+function request(c: Config, path: string, body?: FormData) {
+  // Fetch sets the multipart boundary, including for the binary file part.
+  return fetch(base + path, { method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(body ? 15000 : 6500),
+    headers: { Authorization: "Bot " + c.token }, ...(body ? { body } : {}) });
 }
 export async function inspectDestination(c: Config) {
   try {
@@ -94,53 +99,113 @@ const hash = (data: unknown) => createHash("sha256").update(JSON.stringify(data)
 const plain = (s: string, limit: number) => Array.from(s.replace(/(?:https?:\/\/|www\.)\S+/gi, "")
   .replace(/[@<>*_~`|\[\]\\\x00-\x1f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim())
   .slice(0, limit).join("") || "See giveaway details";
-export function message(c: Config, s: Source) {
+// Only link curated destinations when the required task actually points there.
+// A role mention identifies the audience, never a new eligibility condition.
+export function raffleRequirements(c: Config, tasks: Task[], captcha: boolean): Requirement[] {
+  const rows: Requirement[] = [{ label: "Link X and Discord to your Raven account" }];
+  if (captcha) rows.push({ label: "Complete the captcha" });
+  const labels = { X_FOLLOW: "Follow on X", X_LIKE: "Like on X", X_REPOST: "Repost on X", DISCORD_JOIN: "Join Discord" };
+  const isRaven = (s: string) => /^(?:@?|https:\/\/(?:www\.)?(?:x|twitter)\.com\/)RavenOracle_\/?$/i.test(s);
+  for (const task of tasks) {
+    const target = task.target.trim(), url = task.targetUrl?.trim();
+    if (task.type === "X_FOLLOW" && isRaven(target) && (!url || isRaven(url))) {
+      rows.push({ label: "Follow @RavenOracle_ on X", url: ravenX });
+    } else if (task.type === "DISCORD_JOIN" && (target === c.guild || target === c.invite) && (!url || url === c.invite)) {
+      rows.push({ label: "Join Discord", url: c.invite });
+    } else {
+      rows.push({ label: labels[task.type] + " via the giveaway page" });
+    }
+  }
+  rows.push({ label: "Submit your wallet address" });
+  return rows;
+}
+
+function communityLinks(c: Config, rows: Requirement[]) {
+  // Keep Raven's resources available without claiming every project requires both tasks.
+  return [{ label: "Raven on X", url: ravenX }, { label: "Raven Discord", url: c.invite }]
+    .filter(link => !rows.some(row => row.url === link.url));
+}
+
+function requirementsField(c: Config, rows: Requirement[]) {
+  const render = (r: Requirement) => r.url ? "[" + r.label + "](" + r.url + ")" : r.label;
+  const links = communityLinks(c, rows);
+  const value = rows.map(r => "• " + render(r)).join("\n") +
+    (links.length ? "\n\nOptional · " + links.map(render).join(" · ") : "");
+  if (!value || value.length > 1024)
+    throw new SitePostError(409, "The requirement list does not fit in a Discord post. Nothing sent.");
+  return value;
+}
+
+export function message(c: Config, s: Source, cover: PostCover) {
   const url = origin + (s.kind === "raffle" ? "/raffle/" : "/collabs/campaigns/") + s.id;
   const field = (name: string, value: string, inline = true) => ({ name, value, inline });
-  const image = s.coverFile && /^[a-f0-9]{64}\.(png|jpg|webp)$/.test(s.coverFile)
-    ? "/api/discord/site-posts/covers/" + s.projectId + "/" + s.coverFile : defaultCover(s.id);
   const deadline = Math.floor(s.endsAt.getTime() / 1000);
   const embed = {
-    author: { name: plain(s.host, 95) + "  ·  " + s.type },
-    title: plain(s.title, 125), url, description: plain(s.description, 620), color: 0x62cdbb,
+    author: { name: "Hosted by " + plain(s.host, 95) },
+    title: plain(s.title, 125), url, color: 0x62cdbb,
     fields: [
-      field("Entry window", "Closes <t:" + deadline + ":R>"),
-      field("On offer", s.spots + (s.kind === "raffle" ? (s.spots === "1" ? " spot" : " spots") : "")),
-      field("Chain", plain(s.network, 90)),
-      field("Before you enter", plain(s.requirements, 450), false),
+      field("Description", plain(s.description, 500), false),
+      field("Type", s.type),
+      field("Spots", s.spots),
+      field("Network", plain(s.network, 90)),
+      field("Ends", "<t:" + deadline + ":R> · <t:" + deadline + ":f>"),
+      field("Notified role", "<@&" + c.role + ">"),
+      field("Requirements", requirementsField(c, s.requirements), false),
     ],
-    image: { url: origin + image },
+    image: { url: "attachment://" + cover.filename },
     footer: { text: "Raven Oracle  ·  Staging test  ·  No mint rights" },
   };
   const link = (label: string, href: string) => ({ type: 2, style: 5, label, url: href });
   return {
     content: "<@&" + c.role + ">  ✦  A new omen from the Oracle. Entries are open.",
     allowed_mentions: { parse: [], roles: [c.role] }, embeds: [embed],
-    // Discord embed footers are plain text. Keep navigation in a separate link row.
-    components: [
-      { type: 1, components: [link("Enter on Raven", url + "#join"), link("View details", url)] },
-      { type: 1, components: [link("Raven Oracle", origin), link("X", "https://x.com/RavenOracle_"), link("Discord", c.invite)] },
-    ],
+    attachments: [{ id: 0, filename: cover.filename, description: "Giveaway cover" }],
+    components: [{ type: 1, components: [link("Enter on Raven", url + "#join"), link("View details", url)] }],
     nonce: hash([c.app, s.kind, s.id]).slice(0, 24), enforce_nonce: true,
   };
 }
-export function preview(c: Config, source: Source, target: Awaited<ReturnType<typeof inspectDestination>>) {
-  const payload = message(c, source);
-  const digest = hash([c.guild, c.channel, target, source.projectId, payload]);
-  return { ...target, digest, embed: payload.embeds[0]!, endsAt: source.endsAt.toISOString(),
+export function preview(c: Config, source: Source, target: Awaited<ReturnType<typeof inspectDestination>>, cover: PostCover) {
+  const payload = message(c, source, cover);
+  const digest = hash([c.guild, c.channel, target, source.projectId, source.tasks, cover.path, payload]);
+  const embed = { ...payload.embeds[0]!, image: { url: origin + cover.path } };
+  return { ...target, digest, requirements: source.requirements, optionalLinks: communityLinks(c, source.requirements),
+    embed, endsAt: source.endsAt.toISOString(),
     announcement: payload.content.slice(payload.content.indexOf(">") + 1).trim(),
-    links: payload.components.map(row => row.components.map(({ label, url }) => ({ label, url }))) };
+    links: payload.components[0]!.components.map(({ label, url }) => ({ label, url })) };
 }
-export async function send(c: Config, payload: ReturnType<typeof message>) {
+
+// Discord may accept a message before it has populated image metadata.
+// Never retry a successful post or store expiring attachment URLs in the audit log.
+function imageReceipt(body: unknown, cover: PostCover) {
+  const image = z.object({ url: z.string(), proxy_url: z.string().optional(), content_type: z.string().optional(),
+    width: z.number().int().positive(), height: z.number().int().positive() });
+  const parsed = z.object({ embeds: z.array(z.object({ image })).length(1) }).safeParse(body);
+  const result = parsed.success ? parsed.data.embeds[0]?.image : null;
+  const matches = (url: string) => {
+    try {
+      const link = new URL(url);
+      return ["https://cdn.discordapp.com", "https://media.discordapp.net"].includes(link.origin) &&
+        link.pathname.endsWith("/" + cover.filename);
+    } catch { return false; }
+  };
+  if (!result || (result.content_type && result.content_type !== cover.mime) || !matches(result.url)) return null;
+  return { width: result.width, height: result.height, proxy: !!result.proxy_url && matches(result.proxy_url) };
+}
+
+export async function send(c: Config, payload: ReturnType<typeof message>, cover: PostCover) {
   try {
-    const response = await request(c, "/channels/" + c.channel + "/messages", payload);
+    const form = new FormData();
+    form.set("payload_json", JSON.stringify(payload));
+    form.set("files[0]", new Blob([new Uint8Array(cover.bytes)], { type: cover.mime }), cover.filename);
+    const response = await request(c, "/channels/" + c.channel + "/messages", form);
     if ([400, 401, 403, 404, 429].includes(response.status))
-      return { state: "REJECTED", messageId: null } as const;
+      return { state: "REJECTED", messageId: null, media: null } as const;
     if (response.ok) {
-      const body = z.object({ id: snowflake, channel_id: snowflake, author: z.object({ id: snowflake }) }).parse(await response.json());
+      const raw: unknown = await response.json();
+      const body = z.object({ id: snowflake, channel_id: snowflake, author: z.object({ id: snowflake }) }).parse(raw);
       if (body.channel_id === c.channel && body.author.id === c.app)
-        return { state: "SENT", messageId: String(body.id) } as const;
+        return { state: "SENT", messageId: String(body.id), media: imageReceipt(raw, cover) } as const;
     }
   } catch { /* A timeout after dispatch cannot be safely retried. */ }
-  return { state: "UNKNOWN", messageId: null } as const;
+  return { state: "UNKNOWN", messageId: null, media: null } as const;
 }

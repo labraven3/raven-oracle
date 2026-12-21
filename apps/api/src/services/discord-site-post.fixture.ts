@@ -8,6 +8,7 @@ import { createAuthToken } from "./auth.service.js";
 import { changeMember, provisionWorkspace } from "./collabs/workspace.service.js";
 import { setProjectChain } from "./chain-config.service.js";
 import discordSitePosts from "../routes/discord-site-posts.js";
+import raffles from "../routes/raffles.js";
 import legacy from "../routes/raffle-discord-promotion.js";
 
 // Run only in the disposable protected campaign integration test. Never sends to Discord.
@@ -25,6 +26,7 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
   web.use(express.json());
   web.use("/posts", discordSitePosts);
   web.use("/raffles", legacy);
+  web.use("/raffles", raffles);
   const server = web.listen(0, "127.0.0.1");
   try {
     await once(server, "listening");
@@ -45,14 +47,14 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
       if (actor) headers.set("Authorization", "Bearer " + await createAuthToken(actor));
       const res = await native(local + where, { headers,
         ...(payload ? { method: "POST", body: JSON.stringify(payload) } : {}) });
-      return { status: res.status, data: await res.json() as { state?: string; digest?: string; items?: unknown[]; embed?: { image: { url: string }; fields: { name: string; value: string }[] } } };
+      return { status: res.status, data: await res.json() as { state?: string; digest?: string; media?: { proxy: boolean } | null; raffle?: { chainName: string | null }; items?: unknown[]; embed?: { image: { url: string }; fields: { name: string; value: string }[] } } };
     };
     assert.equal((await request(path, founder)).status, 404);
     Object.assign(env, { RAVEN_STAGING_MODE: "true", WEB_ORIGIN: origin, COLLAB_PLANNING_ENABLED: "true",
       DISCORD_BOT_TOKEN: "disposable-transport", DISCORD_GIVEAWAY_APP_ID: app, DISCORD_GIVEAWAY_GUILDS: guild,
       DISCORD_SITE_POSTS_ENABLED: "true", DISCORD_SITE_PROJECT_IDS: projectId + "," + raffleProject, DISCORD_SITE_CHANNEL_ID: channel,
       DISCORD_SITE_ROLE_ID: role });
-    let reads = 0, mode = "OK";
+    let reads = 0, mode = "OK", attach = true;
     const sent: string[] = [];
     globalThis.fetch = async (input, init) => {
       const url = new URL(String(input));
@@ -61,16 +63,39 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
       assert.equal(new Headers(init?.headers).get("authorization"), "Bot disposable-transport");
       if (init?.method === "POST") {
         assert.equal(url.pathname, "/api/v10/channels/" + channel + "/messages");
-        sent.push(String(init.body));
+        assert.ok(init.body instanceof FormData);
+        const wire = new Request(url, { method: "POST", headers: new Headers(init.headers), body: init.body });
+        assert.match(wire.headers.get("content-type") ?? "", /^multipart\/form-data; boundary=/);
+        const parts = await wire.formData();
+        const raw = parts.get("payload_json"), file = parts.get("files[0]");
+        assert.ok(typeof raw === "string" && file instanceof File);
+        const payload = JSON.parse(raw);
+        assert.equal(payload.attachments[0].filename, file.name);
+        assert.equal(payload.attachments[0].id, 0);
+        assert.equal(payload.embeds[0].image.url, "attachment://" + file.name);
+        assert.equal(payload.components.length, 1);
+        assert.deepEqual(payload.allowed_mentions, { parse: [], roles: [role] });
+        const bytes = Buffer.from(await file.arrayBuffer());
+        if (!sent.length) {
+          assert.equal(file.type, "image/jpeg");
+          assert.ok(bytes.length > 100_000 && bytes.readUInt16BE(0) === 0xffd8);
+        } else {
+          assert.equal(file.type, "image/png");
+          assert.deepEqual(bytes, Buffer.from(png, "base64"));
+        }
+        sent.push(raw);
         if (mode === "timeout") throw new Error("lost response");
         if (mode === "rejected") return Response.json({}, { status: 403 });
-        return Response.json({ id: "12345678901234567" + sent.length, channel_id: channel, author: { id: app } });
+        const path = "/attachments/123/456/" + file.name + "?test=redacted";
+        return Response.json({ id: "12345678901234567" + sent.length, channel_id: channel, author: { id: app },
+          embeds: sent.length === 1 ? [] : [{ image: { url: "https://cdn.discordapp.com" + path,
+            proxy_url: "https://media.discordapp.net" + path, width: 1, height: 1, content_type: file.type } }] });
       }
       reads++;
       if (url.pathname.endsWith("/users/@me")) return Response.json({ id: app, bot: true });
       if (url.pathname.endsWith("/members/" + app)) return Response.json({ roles: [], user: { id: app, bot: true } });
       if (url.pathname.endsWith("/roles")) return Response.json([
-        { id: guild, name: "everyone", permissions: "19456", mentionable: false },
+        { id: guild, name: "everyone", permissions: attach ? "52224" : "19456", mentionable: false },
         { id: role, name: "Test role", permissions: "0", mentionable: true },
       ]);
       assert.equal(url.pathname, "/api/v10/channels/" + channel);
@@ -80,7 +105,11 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
     const make = (status: "DRAFT" | "ACTIVE") => prisma.raffle.create({ data: {
       projectId: raffleProject, createdByUserId: founder, title: "Test raffle", status, prizeName: "Print", entryRules: {},
       startsAt: new Date(Date.now() - 60000), endsAt: new Date(Date.now() + 60000),
-      tasks: { create: { type: "DISCORD_JOIN", title: "Join", target: "test", isRequired: true } },
+      tasks: { create: [
+        { type: "X_FOLLOW", title: "Follow", target: "RavenOracle_", targetUrl: "https://x.com/RavenOracle_", isRequired: true },
+        { type: "DISCORD_JOIN", title: "Join", target: guild, targetUrl: env.DISCORD_SITE_INVITE_URL, isRequired: true, sortOrder: 1 },
+        { type: "X_LIKE", title: "Like", target: "ignored", isRequired: false, sortOrder: 2 },
+      ] },
     } });
     const raffle = await make("ACTIVE"), draft = await make("DRAFT");
     const endpoint = path + "/raffle/" + raffle.id;
@@ -97,6 +126,11 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
     assert.equal((await request("/posts/" + projectId, cm)).data.items?.length, 1);
     assert.equal((await request("/posts/" + projectId + "/raffle/" + raffle.id, cm)).status, 409);
     assert.equal((await request(path + "/campaign/" + campaignId, founder)).status, 409);
+    assert.equal((await request("/raffles/" + raffle.id)).data.raffle?.chainName, "Solana");
+    attach = false;
+    assert.equal((await request(endpoint, cm)).status, 409);
+    assert.equal(sent.length, 0);
+    attach = true;
     const cp = await request(campaign, cm);
     assert.equal(cp.data.state, "PREVIEW");
     assert.match(cp.data.embed!.image.url, /\/omens\/(dawn|aurora)\.jpg$/);
@@ -104,7 +138,11 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
     await changeMember(projectId, founder, cm, "AUDITOR");
     assert.equal((await request(campaign, cm, { digest: cp.data.digest })).status, 403);
     await changeMember(projectId, founder, cm, "CM");
+    const campaignSend = await request(campaign, cm, { digest: cp.data.digest });
+    assert.equal(campaignSend.data.state, "SENT");
+    assert.equal(campaignSend.data.media, null);
     assert.equal((await request(campaign, cm, { digest: cp.data.digest })).data.state, "SENT");
+    assert.equal(sent.length, 1);
     assert.ok(sent[0]?.includes("/collabs/campaigns/" + campaignId + "#join"));
     const rp = await request(endpoint, founder);
     const image = new URL(rp.data.embed!.image.url);
@@ -121,8 +159,14 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
     assert.equal((await native(pathOnTestServer)).status, 404);
     assert.equal((await request(endpoint, founder, { digest: rp.data.digest })).status, 409);
     await prisma.project.update({ where: { id: raffleProject }, data: { bannerUrl: "data:image/png;base64," + png } });
-    assert.ok(rp.data.embed?.fields.some(f => f.name === "Chain" && f.value === "Solana"));
-    assert.ok(rp.data.embed?.fields.some(f => f.name === "Before you enter" && f.value.includes("Join Discord")));
+    assert.ok(rp.data.embed?.fields.some(f => f.name === "Network" && f.value === "Solana"));
+    const requirements = rp.data.embed!.fields.find(f => f.name === "Requirements")!.value;
+    assert.ok(requirements.includes("[Follow @RavenOracle_ on X](https://x.com/RavenOracle_)"));
+    assert.ok(requirements.includes("[Join Discord](" + env.DISCORD_SITE_INVITE_URL + ")"));
+    assert.doesNotMatch(requirements, /Like on X/);
+    await prisma.raffleTask.updateMany({ where: { raffleId: raffle.id, type: "X_FOLLOW" }, data: { target: "other" } });
+    assert.equal((await request(endpoint, founder, { digest: rp.data.digest })).status, 409);
+    await prisma.raffleTask.updateMany({ where: { raffleId: raffle.id, type: "X_FOLLOW" }, data: { target: "RavenOracle_" } });
     await prisma.raffle.update({ where: { id: raffle.id }, data: { title: "Changed" } });
     assert.equal((await request(endpoint, founder, { digest: rp.data.digest })).status, 409);
     const confirm = { digest: (await request(endpoint, cm)).data.digest };
@@ -131,7 +175,9 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
     assert.equal((await request(endpoint, founder, confirm)).data.state, "SENT");
     assert.equal(sent.length, 2);
     assert.ok(sent[1]?.includes("/raffle/" + raffle.id + "#join"));
-    assert.ok(sent[1]?.includes(image.href));
+    assert.ok(results.some(r => r.data.media?.proxy === true));
+    assert.ok(!sent[1]?.includes(image.href));
+    assert.ok(sent[1]?.includes("attachment://" + image.pathname.split("/").pop()));
     assert.ok(!sent[1]?.includes("base64"));
     assert.ok(sent[1]?.includes("Enter on Raven") && sent[1]?.includes("https://x.com/RavenOracle_"));
     const other = path + "/raffle/" + (await make("ACTIVE")).id;
@@ -146,6 +192,7 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
     assert.equal(await prisma.discordSitePost.count({ where: { projectId: raffleProject, state: "SENT" } }), 1);
     assert.equal(await prisma.discordSitePost.count({ where: { projectId: raffleProject, state: "UNKNOWN" } }), 1);
     assert.equal(await prisma.auditLog.count({ where: { entityType: "DiscordSitePost", entityId: raffle.id } }), 2);
+    console.log("Multipart cover bytes, MIME type, Discord proxy receipt, missing metadata, task changes and attachment permissions passed");
     console.log("Site post HTTP, membership, accepted campaign, server-derived raffle, concurrency and uncertain delivery passed");
   } finally {
     server.close();
