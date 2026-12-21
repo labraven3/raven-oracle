@@ -34,7 +34,7 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
     if (!addr || typeof addr === "string") assert.fail("Test listener");
     const local = "http://127.0.0.1:" + addr.port;
     // A protected campaign must never create a website raffle in its own project.
-    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const png = "iVBORw0KGgoAAAANSUhEUgAABQAAAALQCAYAAAAAAAAAAAAAAElFTkSuQmCC";
     const { id: raffleProject } = await prisma.project.create({ data: {
       bannerUrl: "data:image/png;base64," + png,
       name: "Site post test", slug: randomUUID(), submittedByUserId: founder, status: "APPROVED", category: "NFT",

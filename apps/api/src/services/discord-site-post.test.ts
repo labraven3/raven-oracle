@@ -126,11 +126,12 @@ test("Discord invitations accept only exact invite URLs and support rotation", (
 });
 
 test("project artwork is limited to uploaded raster files and fallback art varies by giveaway", () => {
-  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const tiny = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABQAAAALQCAYAAAAAAAAAAAAAAElFTkSuQmCC";
   const banner = projectCover({ bannerUrl: png, logoUrl: null });
   assert.match(banner!.filename, /^[a-f0-9]{64}\.png$/);
   assert.equal(banner!.mime, "image/png");
-  for (const bad of [null, "https://example.org/track", "data:image/svg+xml;base64,PHN2Zy8+",
+  for (const bad of [tiny, null, "https://example.org/track", "data:image/svg+xml;base64,PHN2Zy8+",
     png.replace("png", "jpeg"), png.slice(0, -8), "data:image/png;base64," + "a".repeat(1500000)]) {
     assert.equal(projectCover({ bannerUrl: bad, logoUrl: null }), null);
     assert.deepEqual(projectCover({ bannerUrl: bad, logoUrl: png }), banner);
