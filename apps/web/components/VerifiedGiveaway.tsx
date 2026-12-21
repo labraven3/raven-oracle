@@ -42,7 +42,7 @@ export default function VerifiedGiveaway({ raffle, tasks, fcfs }: { raffle: Give
       const data: Outcome = await response.json();
       if (!data.message) throw Error();
       setResult(data);
-      if (["joined", "already"].includes(data.status)) {
+      if (["joined", "already", "expired", "full", "ineligible"].includes(data.status)) {
         ticket.current = undefined;
         sessionStorage.removeItem("raven:join:" + id);
         window.history.replaceState(null, "", window.location.pathname + "#join");
@@ -53,14 +53,19 @@ export default function VerifiedGiveaway({ raffle, tasks, fcfs }: { raffle: Give
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("join") !== "1") return;
+    if (params.get("join") !== "1") {
+      // Refresh after a successful join is a read-only check, never another confirmation.
+      ticket.current = undefined;
+      if (window.location.hash === "#join") void Promise.resolve().then(() => check(false));
+      return;
+    }
     const fragment = new URLSearchParams(window.location.hash.slice(1));
     const received = fragment.get("intent");
     if (received) {
       ticket.current = received;
       window.history.replaceState(null, "", window.location.pathname + "?join=1#join");
-    } else if (!ticket.current) ticket.current = sessionStorage.getItem("raven:join:" + id) ?? undefined;
-    sessionStorage.removeItem("raven:join:" + id);
+    } else ticket.current = sessionStorage.getItem("raven:join:" + id) ?? undefined;
+    if (ticket.current) sessionStorage.setItem("raven:join:" + id, ticket.current);
     document.getElementById("join")?.scrollIntoView({ block: "center" });
     if (params.has("retry")) {
       queueMicrotask(() => setResult({ status: "retry", message: "Authorization incomplete. Use the Discord account that clicked Join Giveaway and retry." }));

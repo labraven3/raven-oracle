@@ -176,6 +176,7 @@ enum AuthAuditEvent {
 }
 
 model User {
+  emailOtpRequest EmailOtpRequest?
   id String @id @default(uuid()) @db.Uuid
   email String? @unique
   passwordHash String?
@@ -228,6 +229,7 @@ model SocialAccount {
   refreshTokenEncrypted String?
   tokenExpiresAt DateTime?
   grantedScopes String?
+  oauthVerifiedAt DateTime?
   isActive Boolean @default(true)
   connectedAt DateTime @default(now())
   disconnectedAt DateTime?
@@ -1026,4 +1028,19 @@ model DiscordSitePost {
 
   @@id([kind, sourceId])
   @@index([projectId])
+}
+
+model SessionRevocation {
+  digest String @id @db.Char(64)
+  expiresAt DateTime
+  @@index([expiresAt])
+}
+
+model EmailOtpRequest {
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  userId String @id @db.Uuid
+  digest String @db.Char(64)
+  expiresAt DateTime
+  attempts Int @default(0)
+  @@index([expiresAt])
 }

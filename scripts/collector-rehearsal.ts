@@ -13,7 +13,6 @@ async function main(){
   const {prisma}=await import("../apps/api/src/lib/prisma.js");
   const {createAuthToken}=await import("../apps/api/src/services/auth.service.js");
   const {provisionWorkspace,initializePools,changeMember,collectorSchedulePreviewEnabled}=await import("../apps/api/src/services/collabs/workspace.service.js");
-  const {verifyCommunity}=await import("../apps/api/src/services/collabs/community.service.js");
   const {parseCollectorSchedule}=await import("../apps/api/src/services/collabs/collector-schedule-policy.js");
   const {collabTermsHash}=await import("../apps/api/src/services/collabs/partner-policy.js");
   const {issueWalletChallenge,confirmWalletProof}=await import("../apps/api/src/services/collabs/wallet-proof.service.js");
@@ -32,7 +31,8 @@ async function main(){
       data:{userId,provider:"DISCORD",providerAccountId,accessTokenEncrypted:"disposable-ci-only"},
     });
     await link(partner.id,"945678901234567890");
-    const community=await verifyCommunity(operator.id,{representativeId:partner.id,discordGuildId:"945678901234567891",
+    const { verifyTestPartner }=await import("../apps/api/src/services/discord-authority.fixture.js");
+    const community=await verifyTestPartner(operator.id,project.id,{representativeId:partner.id,discordGuildId:"945678901234567891",
       name:"Rehearsal / Studio Society",officialUrl:"https://example.org",verificationNote:"Disposable CI community fixture"});
     // Pre-opened historical fixture avoids altering the clock or contacting Discord.
     // The separate proposal, partner acceptance and reservation go through the web.

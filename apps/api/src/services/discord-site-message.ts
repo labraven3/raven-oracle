@@ -37,7 +37,7 @@ const channelSchema = z.object({ id: snowflake, guild_id: snowflake, name: z.str
   permission_overwrites: z.array(z.object({ id: snowflake, type: z.union([z.literal(0), z.literal(1)]), allow: bits, deny: bits })) });
 const memberSchema = z.object({ roles: z.array(snowflake), user: z.object({ id: snowflake, bot: z.literal(true) }) });
 
-export function destination(c: Config, channelBody: unknown, roleBody: unknown, memberBody: unknown) {
+export function destination(c: Config, channelBody: unknown, roleBody: unknown, memberBody: unknown, silent = false) {
   const channel = channelSchema.parse(channelBody), roles = rolesSchema.parse(roleBody);
   const member = memberSchema.parse(memberBody);
   const target = roles.find(r => r.id === c.role);
@@ -62,7 +62,7 @@ export function destination(c: Config, channelBody: unknown, roleBody: unknown, 
       throw new SitePostError(409, "Raven needs View Channel, Send Messages and Embed Links in this channel.");
     if (!(effective & 32768n))
       throw new SitePostError(409, "The bot needs Attach Files in this channel for the giveaway cover. Nothing sent.");
-    if (!target.mentionable && !(effective & 131072n))
+    if (!silent && !target.mentionable && !(effective & 131072n))
       throw new SitePostError(409, "The configured role is restricted. Ask a server manager to review mention permissions. Nothing sent.");
   }
   return { channelName: channel.name, roleName: target.name };
@@ -74,7 +74,7 @@ function request(c: Config, path: string, body?: FormData) {
   return fetch(base + path, { method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(body ? 15000 : 6500),
     headers: { Authorization: "Bot " + c.token }, ...(body ? { body } : {}) });
 }
-export async function inspectDestination(c: Config) {
+export async function inspectDestination(c: Config, silent = false) {
   try {
     const get = async (path: string) => {
       const res = await request(c, path);
@@ -87,7 +87,7 @@ export async function inspectDestination(c: Config) {
     const [ch, roles, member] = await Promise.all([
       get("/channels/" + c.channel), get(guild + "/roles"), get(guild + "/members/" + c.app),
     ]);
-    return destination(c, ch, roles, member);
+    return destination(c, ch, roles, member, silent);
   } catch (e) {
     if (e instanceof SitePostError) throw e;
     throw new SitePostError(503, "Discord could not confirm the channel and role. Check bot access and try again.");
@@ -157,7 +157,7 @@ export function message(c: Config, s: Source, cover: PostCover) {
   const link = (label: string, href: string) => ({ type: 2, style: 5, label, url: href });
   return {
     content: s.silent ? "TEST · Raven Oracle staging · No prizes or mint rights." : "<@&" + c.role + ">  ✦  A new omen from the Oracle. Entries are open.",
-    allowed_mentions: { parse: [], roles: s.silent ? [] : [c.role] }, embeds: [embed],
+    allowed_mentions: s.silent ? { parse: [], roles: [], users: [], replied_user: false } : { parse: [], roles: [c.role] }, embeds: [embed],
     attachments: [{ id: 0, filename: cover.filename, description: "Giveaway cover" }],
     components: [{ type: 1, components: [
       s.direct && s.kind === "raffle"
@@ -198,6 +198,13 @@ function imageReceipt(body: unknown, cover: PostCover) {
 
 export async function send(c: Config, payload: ReturnType<typeof message>, cover: PostCover) {
   try {
+    const approved = sitePostConfig();
+    const mentions = payload.allowed_mentions;
+    if (!approved || approved.channel !== c.channel || approved.guild !== c.guild || approved.app !== c.app ||
+        approved.token !== c.token || !payload.content.startsWith("TEST · ") ||
+        mentions.parse.length || mentions.roles.length || mentions.users?.length !== 0 ||
+        mentions.replied_user !== false || /<@|@everyone|@here/i.test(JSON.stringify(payload)))
+      return { state: "REJECTED", messageId: null, media: null } as const;
     const form = new FormData();
     form.set("payload_json", JSON.stringify(payload));
     form.set("files[0]", new Blob([new Uint8Array(cover.bytes)], { type: cover.mime }), cover.filename);

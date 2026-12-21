@@ -1,3 +1,4 @@
+import { agreementAuthority, proveAuthority, checkAuthority } from "./discord-authority.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireCollectorPreview, CollabError, lockProject, activeUser, lockCommunity, ensureIndependentPartner } from "./workspace.service.js";
 import { collabTermsHash } from "./partner-policy.js";
@@ -6,6 +7,10 @@ import { scheduledTerms } from "./collector-schedule-policy.js";
 function fail(status: number, code: string): never { throw new CollabError(status, code); }
 type VerifyInput = { name: string; officialUrl: string; discordGuildId: string; representativeId: string; verificationNote: string };
 export async function verifyCommunity(adminId: string, input: VerifyInput) {
+  if ((await activeUser(prisma, adminId)).role !== "ADMIN") fail(403, "ADMIN_REQUIRED");
+  if (adminId === input.representativeId) fail(403, "SELF_VERIFICATION_FORBIDDEN");
+  await activeUser(prisma, input.representativeId);
+  const proof = await proveAuthority(input.representativeId, input.discordGuildId);
   return prisma.$transaction(async tx => {
     const admin = await activeUser(tx, adminId);
     if (admin.role !== "ADMIN") fail(403, "ADMIN_REQUIRED");
@@ -13,10 +18,11 @@ export async function verifyCommunity(adminId: string, input: VerifyInput) {
     await activeUser(tx, input.representativeId);
     const linked = await tx.socialAccount.findMany({ where: { userId: input.representativeId, provider: "DISCORD", isActive: true, disconnectedAt: null, accessTokenEncrypted: { not: null } }, select: { providerAccountId: true }, take: 2 });
     if (linked.length !== 1 || !linked[0]) fail(409, "ONE_LINKED_DISCORD_ACCOUNT_REQUIRED");
+    await checkAuthority(tx, proof, { ...input, representativeDiscordId: linked[0].providerAccountId });
     const existing = await tx.collabCommunity.findUnique({ where: { discordGuildId: input.discordGuildId } });
     if (existing) fail(409, "DISCORD_COMMUNITY_ALREADY_REGISTERED");
     const community = await tx.collabCommunity.create({ data: { name: input.name, officialUrl: input.officialUrl, discordGuildId: input.discordGuildId, representativeId: input.representativeId, representativeDiscordId: linked[0].providerAccountId } });
-    await tx.auditLog.create({ data: { actorUserId: adminId, action: "ADMIN_ACTION", entityType: "CollabCommunity", entityId: community.id, summary: "Community manually verified", metadata: { verificationNote: input.verificationNote, discordGuildId: input.discordGuildId, representativeId: input.representativeId } } });
+    await tx.auditLog.create({ data: { actorUserId: adminId, action: "ADMIN_ACTION", entityType: "CollabCommunity", entityId: community.id, summary: "Discord community authority verified", metadata: { authority: proof.authority, checkedAt: proof.checkedAt.toISOString(), channelId: proof.channelId, verificationNote: input.verificationNote, discordGuildId: input.discordGuildId, representativeId: input.representativeId } } });
     return { id: community.id, name: community.name };
   });
 }
@@ -43,12 +49,14 @@ export async function partnerInbox(userId: string) {
   return agreements.map(({proposedById, ...a}) => ({ ...a, termsHash: collabTermsHash({...a, proposedById}) }));
 }
 export async function acceptProposal(userId: string, projectId: string, agreementId: string, expectedHash: string) {
+  const proof = await agreementAuthority(projectId, agreementId, userId);
   return prisma.$transaction(async tx => {
     await lockProject(tx, projectId);
     await activeUser(tx, userId);
     const agreement = await tx.collabAgreement.findFirst({ where: { id: agreementId, projectId, community: { representativeId: userId } } });
     if (!agreement || !agreement.communityId) fail(404, "AGREEMENT_NOT_FOUND");
     const community = await lockCommunity(tx, agreement.communityId);
+    if (proof) await checkAuthority(tx, proof, community);
     if (community.representativeId !== userId) fail(403, "PARTNER_REQUIRED");
     await ensureIndependentPartner(tx, projectId, agreement.proposedById, userId);
     requireCollectorPreview(agreement);

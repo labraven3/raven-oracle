@@ -1,3 +1,4 @@
+import { agreementAuthority, checkAuthority } from "./discord-authority.js";
 import { sitePostConfig } from "../discord-site-message.js";
 import type { Prisma } from "@prisma/client";
 import { env } from "../../config/env.js";
@@ -76,6 +77,22 @@ export async function readWorkspace(projectId: string, userId: string) {
   });
 }
 
+// Call only under the project lock. A matching aggregate balance alone does not
+// authorize spending another campaign's reservation.
+export async function assertPoolLedger(tx: Tx, projectId: string, tier: Tier,
+    pool: { total:number; reserved:number; distributed:number }, agreementId: string, reserved: number) {
+  const events = await tx.collabLedgerEvent.findMany({ where: { agreementId, tier, agreement: { projectId } } });
+  if (reserved ? events.length !== 1 || events[0]?.action !== "RESERVE" || events[0].count !== reserved : events.length !== 0)
+    fail(409, "RESERVATION_MISMATCH");
+  const totals = await tx.collabLedgerEvent.groupBy({ by: ["action"], where: { tier, agreement: { projectId } }, _sum:{ count:true } });
+  const sum = (action:string) => totals.find(row => row.action === action)?._sum.count ?? 0;
+  if (pool.reserved < 0 || pool.distributed < 0 || pool.reserved + pool.distributed > pool.total ||
+      pool.reserved !== sum("RESERVE") - sum("RELEASE") - sum("DISTRIBUTE") ||
+      pool.distributed !== sum("DISTRIBUTE") ||
+      pool.distributed !== await tx.protectedCollabAward.count({ where: { projectId, tier } }))
+    fail(409, "LEDGER_BALANCE_MISMATCH");
+}
+
 export async function initializePools(projectId: string, actorId: string, gtd: number, fcfs: number) {
   return prisma.$transaction(async tx => {
     await lockProject(tx, projectId);
@@ -114,7 +131,7 @@ export async function lockCommunity(tx: Tx, communityId: string) {
   const community = await tx.collabCommunity.findUnique({ where: { id: communityId } });
   if (!community || community.revokedAt) fail(409, "COMMUNITY_NOT_VERIFIED");
   await activeUser(tx, community.representativeId);
-  const social = await tx.socialAccount.findFirst({ where: { userId: community.representativeId, provider: "DISCORD", providerAccountId: community.representativeDiscordId, isActive: true, disconnectedAt: null } });
+  const social = await tx.socialAccount.findFirst({ where: { userId: community.representativeId, provider: "DISCORD", providerAccountId: community.representativeDiscordId, isActive: true, disconnectedAt: null, accessTokenEncrypted: {not:null} } });
   if (!social) fail(409, "COMMUNITY_REPRESENTATIVE_DISCONNECTED");
   return community;
 }
@@ -139,7 +156,7 @@ type Proposal = { requestId: string; communityId: string; gtd: number; fcfs: num
 export async function propose(projectId: string, actorId: string, input: Proposal) {
   return prisma.$transaction(async tx => {
     await lockProject(tx, projectId);
-    await membership(tx, projectId, actorId, input.collector === undefined ? ["FOUNDER", "CM"] : ["FOUNDER"]);
+    const proposer = await membership(tx, projectId, actorId, input.collector === undefined ? ["FOUNDER", "CM"] : ["FOUNDER"]);
     let schedule = null;
     if (input.collector !== undefined) {
       try { schedule = parseCollectorSchedule(input.collector); } catch { fail(400,"INVALID_COLLECTOR_SCHEDULE"); }
@@ -149,6 +166,14 @@ export async function propose(projectId: string, actorId: string, input: Proposa
     if (old) {
       if (old.proposedById !== actorId || old.communityId !== input.communityId || old.gtd !== input.gtd || old.fcfs !== input.fcfs || JSON.stringify(scheduledTerms(old.collectorTerms)) !== JSON.stringify(schedule)) fail(409, "REQUEST_ID_CONFLICT");
       return old;
+    }
+    if (proposer.role === "CM") {
+      const budgets = await tx.collabPool.findMany({ where: { projectId } });
+      if (budgets.length !== 2) fail(409, "BUDGET_NOT_INITIALIZED");
+      for (const p of budgets) {
+        if ((p.tier === "GTD" ? input.gtd : input.fcfs) > p.total - p.reserved - p.distributed)
+          fail(409, "INSUFFICIENT_AVAILABLE_SPOTS");
+      }
     }
     if (schedule && !collectorSchedulePreviewEnabled()) fail(503,"COLLECTOR_SCHEDULE_PREVIEW_DISABLED");
     if (schedule && Date.parse(schedule.opensAt) <= Date.now()) fail(409,"COLLECTOR_OPENING_PASSED");
@@ -165,6 +190,8 @@ export async function propose(projectId: string, actorId: string, input: Proposa
 export function autoApprovalEnabled(){return env.COLLAB_PLANNING_ENABLED==="true"&&env.COLLAB_SNAPSHOT_ENABLED==="true"&&env.COLLAB_EVIDENCE_ENABLED==="true"&&env.COLLAB_SETTLEMENT_ENABLED==="true"&&env.COLLAB_AUTO_APPROVAL_ENABLED==="true"&&Boolean(env.COLLAB_WITNESS_URL?.startsWith("https://")&&env.COLLAB_WITNESS_PUBLIC_KEY);}
 export async function decide(projectId: string, agreementId: string, actorId: string, decision: "RESERVE" | "CANCEL", automatic=false) {
   if(automatic&&(!autoApprovalEnabled()||decision!=="RESERVE"))fail(503,"AUTO_APPROVAL_DISABLED");
+  const proof = decision === "RESERVE" && env.RAVEN_STAGING_MODE === "true"
+    ? await membership(prisma, projectId, actorId, ["FOUNDER"]).then(() => agreementAuthority(projectId, agreementId)) : null;
   return prisma.$transaction(async tx => {
     await lockProject(tx, projectId);
     await membership(tx, projectId, actorId, ["FOUNDER"]);
@@ -175,6 +202,7 @@ export async function decide(projectId: string, agreementId: string, actorId: st
       if(await tx.collabSealedAllowlist.findUnique({where:{projectId}}))fail(409,"ALLOWLIST_SEALED");
       if (!agreement.communityId) fail(409, "VERIFIED_COMMUNITY_REQUIRED");
       const community = await lockCommunity(tx, agreement.communityId);
+      if (proof) await checkAuthority(tx, proof, community);
       await ensureIndependentPartner(tx, projectId, agreement.proposedById, community.representativeId);
       const acceptance = await tx.collabAcceptance.findUnique({ where: { agreementId } });
       if (!acceptance || acceptance.acceptedById !== community.representativeId || acceptance.termsHash !== collabTermsHash(agreement)) fail(409, "PARTNER_ACCEPTANCE_REQUIRED");
@@ -198,7 +226,9 @@ export async function decide(projectId: string, agreementId: string, actorId: st
     if (agreement.state === "SETTLED") fail(409, "AGREEMENT_SETTLED");
     if (decision === "CANCEL" && agreement.state === "RESERVED" && agreement.mintChain) {
       const campaign=await tx.protectedCollabCampaign.findUnique({where:{agreementId}});
-      if(campaign && campaign.closesAt<=new Date()) fail(409,"BOUND_CAMPAIGN_CANCELLATION_LOCKED");
+      if(campaign && (campaign.closesAt<=new Date() ||
+          await tx.protectedCollabEntry.count({where:{campaignId:campaign.id}}) > 0 ||
+          await tx.protectedDrawSnapshot.findUnique({where:{campaignId:campaign.id}}))) fail(409,"BOUND_CAMPAIGN_CANCELLATION_LOCKED");
     }
     if (decision === "CANCEL" && agreement.state === "CANCELLED") return agreement;
     if (agreement.state === "CANCELLED") fail(409, "AGREEMENT_CANCELLED");
@@ -207,10 +237,11 @@ export async function decide(projectId: string, agreementId: string, actorId: st
       const action = decision === "RESERVE" ? "RESERVE" : "RELEASE";
       const quantities: Array<[Tier, number]> = [["GTD", agreement.gtd], ["FCFS", agreement.fcfs]];
       for (const [tier, count] of quantities) {
-        if (!count) continue;
         const where = { projectId_tier: { projectId, tier } };
         const pool = await tx.collabPool.findUnique({ where });
         if (!pool) fail(409, "BUDGET_NOT_INITIALIZED");
+        await assertPoolLedger(tx, projectId, tier, pool, agreementId, action === "RESERVE" ? 0 : count);
+        if (!count) continue;
         let next;
         try {
           next = applyAllocationAction({ kind: tier, total: pool.total, reserved: pool.reserved, distributed: pool.distributed }, action, count, action === "RESERVE" && !automatic ? "FOUNDER" : "SYSTEM");

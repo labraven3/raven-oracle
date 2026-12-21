@@ -9,7 +9,7 @@ declare global {
   }
 }
 
-function getToken(req: Request, portal: AuthPortal) {
+export function getToken(req: Request, portal: AuthPortal) {
   const auth = req.headers.authorization;
   if (typeof auth === "string") {
     const match = auth.match(/^Bearer\s+(.+)$/i);

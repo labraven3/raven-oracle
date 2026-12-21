@@ -363,6 +363,15 @@ with sync_playwright() as pw:
         def start_join(route):
             data = route.request.post_data_json
             attempts.append(data)
+            if "ticket" not in data:
+                assert data["confirm"] is False
+                route.fulfill(json={"status": "already", "message": "Already entered. You have one entry."})
+                return
+            if data["ticket"] == "retry":
+                assert data["confirm"] is True
+                route.fulfill(json={"status": "auth", "provider": "discord", "message": "Renew Discord.",
+                                    "authorizationUrl": base + "/fixture-oauth"})
+                return
             assert data["confirm"] is False
             if data["ticket"] == "initial":
                 route.fulfill(json={"status": "auth", "provider": "discord", "message": "Sign in with Discord.",
@@ -383,6 +392,17 @@ with sync_playwright() as pw:
         assert [item["ticket"] for item in attempts] == ["initial", "returned"]
         assert urlsplit(f.url).path == "/raffles/" + raffle and "intent=" not in f.url
         capture(f, "verified-discord-return")
+        f.reload(wait_until="domcontentloaded")
+        expect(f.get_by_text("Already entered. You have one entry.", exact=True)).to_be_visible()
+        f.goto(base + "/raffles/" + raffle + "?join=1&retry=1#intent=retry", wait_until="domcontentloaded")
+        expect(f.get_by_text("Authorization incomplete.", exact=False)).to_be_visible()
+        assert len(attempts) == 3
+        f.get_by_role("button", name="Check and join", exact=True).click()
+        expect(connect).to_be_visible()
+        connect.click()
+        expect(f.get_by_text("One entry confirmed.", exact=True)).to_be_visible()
+        assert [item.get("ticket") for item in attempts] == ["initial", "returned", None, "retry", "returned"]
+        assert urlsplit(f.url).path == "/raffles/" + raffle and "intent=" not in f.url
         print("Discord UI fixture passed", width, "two buttons, linked requirements, cover, receipt, cancel, explicit post and raffle facts", flush=True)
         for context in (collector, reviewer, partner, cm, founder):
             context.close()

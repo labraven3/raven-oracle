@@ -53,7 +53,7 @@ export async function checkRequirements(tasks: Task[], account: SocialAccount, x
   if (!config) throw Error("Discord entry disabled");
   const missing: string[] = [];
   const required = new Set(tasks.map(t => t.type));
-  if (tasks.some(t => t.type !== "DISCORD_JOIN")) {
+  if (env.X_GIVEAWAY_NONMETERED_READS === "true" && tasks.some(t => t.type !== "DISCORD_JOIN")) {
     validAccount(x, "x");
     const scopes = x.grantedScopes?.split(/\s+/) ?? [];
     if (!["users.read", "tweet.read", ...(required.has("X_FOLLOW") ? ["follows.read"] : []),

@@ -35,7 +35,9 @@ test("Postgres giveaway lifecycle, interaction replay, guild isolation and concu
   assert.ok(posted.data.content.includes(g.commitment));
   assert.ok(!JSON.stringify(posted).includes(g.seed));
   assert.equal(posted.data.components?.[0]?.components[0]?.custom_id, "raven:enter:" + id);
-  assert.deepEqual(posted.data.allowed_mentions.parse, []);
+  assert.deepEqual(posted.data.allowed_mentions, { parse: [], roles: [], users: [], replied_user: false });
+  assert.match(posted.data.content, /^TEST · /);
+  assert.doesNotMatch(posted.data.content, /<@|@everyone|@here/i);
   assert.match((await executeGiveaway(create)).data.content, /already been processed/);
   for (const change of [{ app: unique() }, { guild: unique() }, { channel: unique() }])
     assert.match((await play(enter, change)).data.content, /not found/);

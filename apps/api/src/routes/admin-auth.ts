@@ -3,8 +3,9 @@ import { scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
-import { createAuthToken } from "../services/auth.service.js";
-import { logLoginFailed, logLoginSuccess } from "../services/auth-audit.service.js";
+import { getToken } from "../middleware/auth.js";
+import { createAuthToken, revokeSession } from "../services/auth.service.js";
+import { logLogout, logLoginFailed, logLoginSuccess } from "../services/auth-audit.service.js";
 import { env } from "../config/env.js";
 import { simpleRateLimit } from "../middleware/simple-rate-limit.js";
 
@@ -36,7 +37,7 @@ function setAdminSessionCookie(res: import("express").Response, token: string) {
   res.cookie(ADMIN_SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: env.NODE_ENV === "production" && env.WEB_ORIGIN.startsWith("https://"),
+    secure: env.WEB_ORIGIN.startsWith("https://"),
     maxAge: SESSION_MAX_AGE,
     path: "/",
   });
@@ -46,7 +47,7 @@ function clearAdminSessionCookie(res: import("express").Response) {
   res.clearCookie(ADMIN_SESSION_COOKIE, {
     httpOnly: true,
     sameSite: "lax",
-    secure: env.NODE_ENV === "production" && env.WEB_ORIGIN.startsWith("https://"),
+    secure: env.WEB_ORIGIN.startsWith("https://"),
     path: "/",
   });
 }
@@ -61,7 +62,7 @@ router.post("/login", adminLoginRateLimiter, async (req, res, next) => {
     const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
     const validPassword = !!user?.passwordHash && await verifyPassword(parsed.data.password, user.passwordHash);
 
-    if (!user || !validPassword || ["BANNED", "DELETED", "SUSPENDED"].includes(user.status)) {
+    if (!user || user.deletedAt || !validPassword || user.status !== "ACTIVE") {
       logLoginFailed(parsed.data.email, "invalid_admin_credentials", req).catch(console.error);
       return res.status(401).json({ success: false, message: "Invalid admin credentials." });
     }
@@ -76,16 +77,9 @@ router.post("/login", adminLoginRateLimiter, async (req, res, next) => {
       return res.status(403).json({ success: false, message: "Admin access required." });
     }
 
-    if (user.role === "MODERATOR" && !user.adminApprovedAt) {
+    if (!user.adminApprovedAt) {
       logLoginFailed(parsed.data.email, "admin_not_approved", req).catch(console.error);
-      return res.status(403).json({ success: false, message: "Moderator access pending approval." });
-    }
-
-    if (user.role === "ADMIN" && !user.adminApprovedAt) {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { adminApprovedAt: new Date() },
-      });
+      return res.status(403).json({ success: false, message: "Administrator access pending approval." });
     }
 
     const token = await createAuthToken(user.id, "admin");
@@ -103,7 +97,9 @@ router.post("/login", adminLoginRateLimiter, async (req, res, next) => {
   }
 });
 
-router.post("/logout", async (_req, res) => {
+router.post("/logout", async (req, res) => {
+  const userId = await revokeSession(getToken(req, "admin"), "admin");
+  if (userId) await logLogout(userId, req);
   clearAdminSessionCookie(res);
   return res.json({ success: true, message: "Logged out successfully" });
 });

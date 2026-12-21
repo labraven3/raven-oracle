@@ -35,15 +35,16 @@ test("protected campaign transaction, partner approval, registration and rollbac
     assert.ok(!JSON.stringify(initialReadiness).includes("mock-ci-token"));
     const guildId="123456789012345678";
     const ids = new Map([[partner.id,"123456789012345679"],[participant.id,"123456789012345680"],[cm.id,"123456789012345681"]]);
-    for(const [userId,providerAccountId] of ids) await prisma.socialAccount.create({data:{userId,provider:"DISCORD",providerAccountId}});
+    for(const [userId,providerAccountId] of ids) await prisma.socialAccount.create({data:{userId,provider:"DISCORD",providerAccountId,accessTokenEncrypted:userId===partner.id?null:"fixture"}});
     const project=await prisma.project.create({data:{name:"Test",slug:randomUUID(),status:"APPROVED",category:"NFT"}});
     await provisionWorkspace(project.id,founder.id,admin.id,"Independent fixture verification evidence");
     await initializePools(project.id,founder.id,50,50);
     await changeMember(project.id,founder.id,cm.id,"CM");
     const verifyInput={name:"Test guild",officialUrl:"https://example.org",discordGuildId:guildId,representativeId:partner.id,verificationNote:"Independent guild fixture evidence"};
     await assert.rejects(verifyCommunity(admin.id,verifyInput),/ONE_LINKED_DISCORD_ACCOUNT_REQUIRED/);
-    await prisma.socialAccount.updateMany({where:{userId:partner.id,provider:"DISCORD"},data:{accessTokenEncrypted:"disposable-ci-only"}});
-    const community=await verifyCommunity(admin.id,verifyInput);
+    await assert.rejects(verifyCommunity(cm.id,verifyInput),/ADMIN_REQUIRED/);
+    const { verifyTestPartner } = await import("../discord-authority.fixture.js");
+    const community=await verifyTestPartner(admin.id,project.id,verifyInput);
     const {discoverCommunities,prepareCollabDraft}=await import("./intelligence.service.js");
     const recommendation=await discoverCommunities(project.id,founder.id,{q:"Test",mode:"all",gtd:20,fcfs:30});
     assert.equal(recommendation.fit.maxCampaigns,1);
@@ -81,6 +82,8 @@ test("protected campaign transaction, partner approval, registration and rollbac
     }
 
     const create=()=>propose(project.id,cm.id,{requestId:randomUUID(),communityId:community.id,gtd:30,fcfs:30});
+    await assert.rejects(propose(project.id,cm.id,{requestId:randomUUID(),communityId:community.id,gtd:51,fcfs:0}),/INSUFFICIENT_AVAILABLE_SPOTS/);
+    await assert.rejects(initializePools(project.id,cm.id,1,1),/COLLAB_FORBIDDEN/);
     const a=await create(), b=await create();
     assert.equal((await discoverCommunities(project.id,founder.id,{q:"Test",mode:"all",gtd:20,fcfs:30})).candidates.length,0);
     await assert.rejects(decide(project.id,a.id,cm.id,"RESERVE"),/COLLAB_FORBIDDEN/);
@@ -99,6 +102,16 @@ test("protected campaign transaction, partner approval, registration and rollbac
     assert.equal(await prisma.collabLedgerEvent.count({where:{agreementId:campaign.agreementId,action:"RESERVE"}}),2);
     const pools=await prisma.collabPool.findMany({where:{projectId:project.id}});
     assert.equal(pools.length,2); assert.ok(pools.every(p=>p.reserved===30));
+    await assert.rejects(decide(project.id,campaign.agreementId,cm.id,"CANCEL"),/COLLAB_FORBIDDEN/);
+    await assert.rejects(decide(project.id,campaign.agreementId,admin.id,"CANCEL"),/COLLAB_FORBIDDEN/);
+    await assert.rejects(create(),/INSUFFICIENT_AVAILABLE_SPOTS/);
+    // The first tier has room, the second does not. Both tier writes must roll back.
+    const partial=await propose(project.id,founder.id,{requestId:randomUUID(),communityId:community.id,gtd:1,fcfs:21});
+    await acceptProposal(partner.id,project.id,partial.id,collabTermsHash(partial));
+    await assert.rejects(decide(project.id,partial.id,founder.id,"RESERVE"),/INSUFFICIENT_AVAILABLE_SPOTS/);
+    assert.equal(await prisma.collabLedgerEvent.count({where:{agreementId:partial.id}}),0);
+    assert.ok((await prisma.collabPool.findMany({where:{projectId:project.id}})).every(p=>p.reserved===30));
+    await decide(project.id,partial.id,founder.id,"CANCEL");
     const { exerciseSitePosts } = await import("../discord-site-post.fixture.js");
     await exerciseSitePosts(project.id, campaign.id, guildId, founder.id, cm.id, outsider.id, admin.id);
     globalThis.fetch=async input=>{
@@ -127,7 +140,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
     assert.equal(proof.address,address);
     assert.equal((await confirmWalletProof(campaign.id,participant.id,challenge.id,signature)).address,address);
     await assert.rejects(issueWalletChallenge(campaign.id,participant.id,address),/WALLET_ALREADY_LOCKED/);
-    await prisma.socialAccount.create({data:{userId:outsider.id,provider:"DISCORD",providerAccountId:"123456789012345682"}});
+    await prisma.socialAccount.create({data:{userId:outsider.id,provider:"DISCORD",providerAccountId:"123456789012345682",accessTokenEncrypted:"fixture"}});
     await registerProtectedInterest(campaign.id,outsider.id);
     await assert.rejects(confirmWalletProof(campaign.id,outsider.id,challenge.id,signature),/CHALLENGE_NOT_FOUND/);
     const second=await issueWalletChallenge(campaign.id,outsider.id,address);
@@ -355,7 +368,17 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await assert.rejects(prisma.collabAgreement.update({where:{id:bound.id},data:{mintChain:"eip155:1"}}));
     await acceptProposal(partner.id,project.id,bound.id,collabTermsHash(bound));
     await decide(project.id,bound.id,founder.id,"RESERVE");
-    const evmCampaign=await prisma.protectedCollabCampaign.findUniqueOrThrow({where:{agreementId:bound.id}});
+    await decide(project.id,bound.id,founder.id,"CANCEL"); // empty campaign
+    // A second project's live reservation survives every allocation in the first.
+    const isolated=await prisma.project.create({data:{name:"Isolation",slug:randomUUID(),status:"APPROVED",category:"NFT"}});
+    await provisionWorkspace(isolated.id,founder.id,admin.id,"Separate project for an unchangeable reservation");
+    await initializePools(isolated.id,founder.id,30,30);
+    await reviewMintTarget(isolated.id,admin.id,{...target,address:Wallet.createRandom().address});
+    const separate=await propose(isolated.id,founder.id,{requestId:randomUUID(),communityId:community.id,gtd:30,fcfs:30});
+    await acceptProposal(partner.id,isolated.id,separate.id,collabTermsHash(separate));
+    await decide(isolated.id,separate.id,founder.id,"RESERVE");
+    await assert.rejects(decide(project.id,separate.id,founder.id,"CANCEL"),/AGREEMENT_NOT_FOUND/);
+    const evmCampaign=await prisma.protectedCollabCampaign.findUniqueOrThrow({where:{agreementId:separate.id}});
     await registerProtectedInterest(evmCampaign.id,participant.id);
     await assert.rejects(issueWalletChallenge(evmCampaign.id,participant.id,address),/INVALID_WALLET_ADDRESS_FOR_MINT_CHAIN/);
     const evmChallenge=await issueWalletChallenge(evmCampaign.id,participant.id,evmWallet.address);
@@ -372,7 +395,7 @@ test("protected campaign transaction, partner approval, registration and rollbac
     assert.equal(walletRace.filter(r=>r.status==="fulfilled").length,1);
     assert.equal(walletRace.filter(r=>r.status==="rejected"&&String(r.reason).includes("WALLET_ALREADY_ENTERED")).length,1);
     assert.equal(await prisma.protectedWalletProof.count({where:{campaignId:evmCampaign.id,address:evmWallet.address.toLowerCase()}}),1);
-    await decide(project.id,bound.id,founder.id,"CANCEL");
+    await assert.rejects(decide(isolated.id,separate.id,founder.id,"CANCEL"),/BOUND_CAMPAIGN_CANCELLATION_LOCKED/);
     await assert.rejects(publishOffer(project.id,cm.id,20,30),/COLLAB_FORBIDDEN/);
     const offer=await publishOffer(project.id,founder.id,20,30);
     assert.ok((await browseOffers(partner.id,"Test")).offers.some(o=>o.id===offer.id&&o.budgetFits));
@@ -528,7 +551,24 @@ test("protected campaign transaction, partner approval, registration and rollbac
     await assert.rejects(freezeProtectedSnapshot(expired.id),/CAMPAIGN_NOT_AVAILABLE/);
     await buildDrawEvidence(later.campaignId);
     await assert.rejects(settleProtectedCampaign(later.campaignId),/EARLIER_CAMPAIGN_UNSETTLED/);
-    const firstSettlement=await settleProtectedCampaign(first.campaignId);
+    assert.equal(await prisma.auditLog.count({where:{entityType:"ProtectedCampaignRecovery",entityId:expired.id}}),1);
+    // Fail at the final audit insert after the award and ledger writes. This
+    // constraint exists only in the localhost disposable CI database.
+    await prisma.$executeRaw`ALTER TABLE "AuditLog" ADD CONSTRAINT "ci_interrupt_settlement" CHECK ("entityType" <> 'ProtectedCollabSettlement') NOT VALID`;
+    try {
+      await assert.rejects(settleProtectedCampaign(first.campaignId),/ci_interrupt_settlement|constraint/i);
+      assert.equal(await prisma.protectedCollabSettlement.count({where:{campaignId:first.campaignId}}),0);
+      assert.equal(await prisma.protectedCollabAward.count({where:{projectId:project.id}}),0);
+      assert.ok((await prisma.collabPool.findMany({where:{projectId:project.id}})).every(p=>p.reserved===2&&p.distributed===0));
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE "AuditLog" DROP CONSTRAINT "ci_interrupt_settlement"`;
+    }
+    const [firstSettlement, repeated] = await Promise.all([
+      settleProtectedCampaign(first.campaignId), settleProtectedCampaign(first.campaignId)]);
+    assert.deepEqual(firstSettlement,repeated);
+    const { processDrawEvidence } = await import("../../jobs/draw-evidence.js");
+    await processDrawEvidence();
+    assert.ok(await prisma.protectedCollabSettlement.findUnique({where:{campaignId:later.campaignId}}));
     assert.equal(firstSettlement.gtdCount,1);assert.equal(firstSettlement.releasedGtd,1);
     const secondSettlement=await settleProtectedCampaign(later.campaignId);
     assert.equal(secondSettlement.fcfsCount,1);assert.equal(secondSettlement.releasedFcfs,1);
@@ -545,6 +585,19 @@ test("protected campaign transaction, partner approval, registration and rollbac
     assert.equal(await prisma.protectedCollabAward.count({where:{projectId:project.id}}),2);
     assert.ok((await prisma.collabPool.findMany({where:{projectId:project.id}})).every(p=>p.reserved===0&&p.distributed===1));
     assert.equal((await founderAllowlist(project.id,founder.id)).entries.length,2);
+    const {founderCampaignWinners}=await import("./settlement.service.js");
+    const firstList=await founderCampaignWinners(project.id,first.campaignId,founder.id);
+    assert.equal(firstList.winners.length,1);
+    assert.equal(firstList.winners[0]?.tier,"GTD");
+    assert.equal((await founderCampaignWinners(project.id,later.campaignId,founder.id)).winners[0]?.tier,"FCFS");
+    await assert.rejects(founderCampaignWinners(project.id,later.campaignId,founder.id,firstList.winners[0]!.entryId),/INVALID_CURSOR/);
+    await assert.rejects(founderCampaignWinners(isolated.id,first.campaignId,founder.id),/SETTLED_CAMPAIGN_REQUIRED/);
+    for (const actor of [cm,admin,partner,participant]) {
+      await assert.rejects(founderCampaignWinners(project.id,first.campaignId,actor.id),/FOUNDER_REQUIRED/);
+    }
+    assert.equal(await prisma.auditLog.count({where:{entityType:"ProtectedCollabSettlement",entityId:{in:[first.campaignId,later.campaignId]}}}),2);
+    assert.ok((await prisma.collabPool.findMany({where:{projectId:isolated.id}})).every(p=>p.reserved===30&&p.distributed===0));
+    console.log("Reconciled GTD 1 awarded / 1 released, FCFS 1 awarded / 1 released, 0 held. Recovery 3/2. Other project 30/30 held.");
     const seal=await sealAllowlist(project.id,founder.id);
     const manifest=await founderAllowlist(project.id,founder.id);
     assert.equal(manifest.final,true);assert.equal(manifest.onChainEnforced,false);

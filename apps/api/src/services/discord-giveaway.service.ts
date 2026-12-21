@@ -3,8 +3,9 @@ import { prisma } from "../lib/prisma.js";
 import { commitment, entryIssue, ranking, terms, type Request } from "./discord-giveaway.js";
 
 export function reply(content: string, privateReply = true, buttonsFor?: string) {
+  content = (privateReply ? "" : "TEST · ") + content.replace(/<@&?(\d+)>/g, "[$1]").replace(/@(everyone|here)/gi, "$1");
   if (content.length > 2000) throw new Error("Discord response exceeded message limit");
-  return { type: 4, data: { content, allowed_mentions: { parse: [] },
+  return { type: 4, data: { content, allowed_mentions: { parse: [], roles: [], users: [], replied_user: false },
     ...(privateReply ? { flags: 64 } : {}),
     ...(buttonsFor ? { components: [{ type: 1, components: [
       { type: 2, style: 1, label: "Enter giveaway", custom_id: "raven:enter:" + buttonsFor },

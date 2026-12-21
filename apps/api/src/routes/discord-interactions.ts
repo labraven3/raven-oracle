@@ -50,6 +50,12 @@ export function discordInteractions(config = giveawayConfig(env), dispatch = exe
     }
     const r = parseRequest(body, config.app, config.guilds);
     if (typeof r === "string") { res.json(reply(r)); return; }
+    if (env.RAVEN_STAGING_MODE === "true" &&
+        (r.channel !== env.DISCORD_SITE_CHANNEL_ID || r.guild !== (env.DISCORD_SITE_GUILD_ID ||
+          (config.guilds.length === 1 ? config.guilds[0] : undefined)))) {
+      res.json(reply("Use the approved staging test channel."));
+      return;
+    }
     try { res.json(await dispatch(r)); }
     catch {
       // Never log interaction tokens or database values. No follow-up webhooks.

@@ -1,3 +1,4 @@
+import { proveAuthority, checkAuthority } from "./collabs/discord-authority.js";
 import { verifiedGiveaway, joinConfig } from "./discord-join-policy.js";
 import { postCover } from "./discord-site-cover.js";
 import { Prisma } from "@prisma/client";
@@ -72,7 +73,7 @@ async function source(tx: Tx, c: Config, actor: string, target: Target, chain: s
     const config = rules(r.entryRules);
     const direct = verifiedGiveaway(config);
     if (direct && !joinConfig()) throw new SitePostError(409, "Discord entry is unavailable. Check staging OAuth and interaction settings.");
-    const silent = /^\s*TEST\b/i.test(r.title);
+    const silent = true; // Staging never sends role notifications.
     const fcfs = config.raffleType === "FCFS";
     if (fcfs && await tx.raffleEntry.count({ where: { raffleId: id, status: { in: ["PENDING", "ELIGIBLE"] } } }) >= r.winnerCount) reject();
     return { ...common, direct, silent, title: r.title, description: ["Prize: " + r.prizeName, r.description].filter(Boolean).join(" · "),
@@ -90,7 +91,7 @@ async function source(tx: Tx, c: Config, actor: string, target: Target, chain: s
   if (community.discordGuildId !== c.guild || a.acceptance?.acceptedById !== community.representativeId ||
       a.campaignPolicy !== PROTECTED_POLICY || row.policyVersion !== PROTECTED_POLICY ||
       row.termsHash !== a.acceptance.termsHash || row.termsHash !== collabTermsHash(a)) reject();
-  return { ...common, title: p.name + " × " + a.communityName, type: "Whitelist campaign",
+  return { ...common, silent: true, title: p.name + " × " + a.communityName, type: "Whitelist campaign",
     description: "Register interest for " + a.communityName + ". Registration does not guarantee a spot.",
     spots: a.gtd + " GTD · " + a.fcfs + " FCFS", endsAt: row.closesAt, network: a.mintChain ?? chain,
     requirements: [
@@ -115,11 +116,21 @@ export async function sitePost(c: Config, actor: string, target: Target, confirm
   };
   const initial = await prisma.$transaction(tx => review(tx, ""));
   if (initial.state === "SENT") return initial;
-  const [destination, chains] = await Promise.all([inspectDestination(c), getProjectChains([projectId])]);
+  const partner = kind === "campaign" ? (await prisma.protectedCollabCampaign.findFirstOrThrow({
+    where: { id: sourceId, agreement: { projectId } }, select: { agreement: { select: { community: true } } },
+  })).agreement.community : null;
+  if (kind === "campaign" && !partner) reject();
+  const proof = partner && await proveAuthority(partner.representativeId, partner.discordGuildId);
+  const [destination, chains] = await Promise.all([inspectDestination(c, true), getProjectChains([projectId])]);
   const network = chains[0]?.chainName || "Not specified";
   const claim = await prisma.$transaction(async tx => {
     const current = await review(tx, network);
     if (current.state === "SENT") return current;
+    if (proof && partner) {
+      const locked = await lockCommunity(tx, partner.id);
+      await checkAuthority(tx, proof, locked);
+      if (!await tx.protectedCollabCampaign.count({ where: { id: sourceId, agreement: { communityId: partner.id, projectId } } })) reject();
+    }
     // Resolve artwork under the project lock only on the final review. Keep
     // image bytes out of the preview JSON, audit log and remote POST body.
     const artwork = await tx.project.findUniqueOrThrow({ where: { id: projectId },

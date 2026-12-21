@@ -13,7 +13,7 @@ import { readPublicDrawReceipt,pendingWitnessReceipts } from "../services/collab
 
 import { reviewMintTarget } from "../services/collabs/mint-target.service.js";
 
-import { founderAllowlist } from "../services/collabs/settlement.service.js";
+import { founderAllowlist, founderCampaignWinners } from "../services/collabs/settlement.service.js";
 
 import { publishOffer,closeOffer,browseOffers,applyOffer } from "../services/collabs/marketplace.service.js";
 
@@ -102,6 +102,9 @@ router.post("/workspaces/:projectId/allowlist/seal",wrap(req=>{z.object({}).stri
 router.get("/workspaces/:projectId/intelligence",wrap(req=>{const q=z.object({q:z.string().trim().max(120).default(""),mode:z.enum(["new","returning","all"]).default("all"),gtd:z.coerce.number().int().min(0).max(1000000),fcfs:z.coerce.number().int().min(0).max(1000000)}).strict().refine(v=>v.gtd+v.fcfs>0).parse(req.query);return discoverCommunities(uuid.parse(req.params.projectId),actor(req),q);}));
 router.post("/workspaces/:projectId/intelligence/draft",wrap(req=>{const body=z.object({communityId:uuid,gtd:amount,fcfs:amount,ai:z.boolean().default(false)}).strict().refine(v=>v.gtd+v.fcfs>0).parse(req.body);return prepareCollabDraft(uuid.parse(req.params.projectId),actor(req),body);}));
 router.get("/workspaces/:projectId/mint-root",wrap(req=>inspectMintRoot(uuid.parse(req.params.projectId),actor(req))));
+router.get("/workspaces/:projectId/campaigns/:campaignId/winners", wrap(req =>
+  founderCampaignWinners(uuid.parse(req.params.projectId), uuid.parse(req.params.campaignId), actor(req),
+    z.object({ cursor: uuid.optional() }).strict().parse(req.query).cursor)));
 router.get("/workspaces/:projectId/allowlist",wrap(req=>founderAllowlist(uuid.parse(req.params.projectId),actor(req))));
 router.get("/workspaces/:projectId", wrap(req => readWorkspace(uuid.parse(req.params.projectId), actor(req))));
 router.post("/workspaces/:projectId/budget", wrap(req => {

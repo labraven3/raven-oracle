@@ -102,7 +102,9 @@ router.delete("/:id", requireAuth, async (req, res, next) => {
 
     await prisma.socialAccount.update({
       where: { id: account.id },
-      data: { isActive: false },
+      data: { isActive: false, disconnectedAt: new Date(), accessTokenEncrypted: null,
+        refreshTokenEncrypted: null, tokenExpiresAt: null, grantedScopes: null,
+        oauthVerifiedAt: account.oauthVerifiedAt ?? (account.accessTokenEncrypted ? account.updatedAt : null) },
     });
 
     return res.json({

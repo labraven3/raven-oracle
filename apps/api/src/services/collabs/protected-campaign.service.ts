@@ -1,3 +1,4 @@
+import { discordGrant } from "../raffle-task-verification.service.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
@@ -9,9 +10,9 @@ type Tx = Prisma.TransactionClient;
 function fail(status: number, code: string): never { throw new CollabError(status, code); }
 
 async function linkedDiscord(tx: Tx, userId: string) {
-  const accounts = await tx.socialAccount.findMany({ where: { userId, provider: "DISCORD", isActive: true, disconnectedAt: null }, select: { providerAccountId: true }, take: 2 });
+  const accounts = await tx.socialAccount.findMany({ where: { userId, provider: "DISCORD", isActive: true, disconnectedAt: null, accessTokenEncrypted:{not:null} }, take: 2 });
   if (accounts.length !== 1 || !accounts[0] || !/^[0-9]{17,20}$/.test(accounts[0].providerAccountId)) fail(409, "ONE_LINKED_DISCORD_ACCOUNT_REQUIRED");
-  return accounts[0].providerAccountId;
+  return accounts[0];
 }
 
 // Only Discord's authenticated API is authoritative for guild membership.
@@ -57,7 +58,11 @@ export async function registerProtectedInterest(id: string, actorId: string) {
   if (!pre || !pre.agreement.community) fail(404, "CAMPAIGN_NOT_AVAILABLE");
   requireCollectorPreview(pre.agreement);
   if (!campaignIsOpen(pre.opensAt, pre.closesAt, new Date())) fail(409, "CAMPAIGN_CLOSED");
-  const discordId = await linkedDiscord(prisma, actorId);
+  const account = await linkedDiscord(prisma, actorId);
+  const discordId = account.providerAccountId;
+  if (env.RAVEN_STAGING_MODE === "true") {
+    try { await discordGrant(account); } catch { fail(409, "DISCORD_REAUTH_REQUIRED"); }
+  }
   const joinedAt = await guildMembership(pre.agreement.community.discordGuildId, discordId);
   const verifiedAt = new Date();
   return prisma.$transaction(async tx => {
@@ -71,7 +76,10 @@ export async function registerProtectedInterest(id: string, actorId: string) {
     await ensureIndependentPartner(tx, row.agreement.projectId, row.agreement.proposedById, community.representativeId);
     if (row.policyVersion !== PROTECTED_POLICY || row.agreement.campaignPolicy !== PROTECTED_POLICY || row.termsHash !== collabTermsHash(row.agreement) || row.agreement.acceptance?.termsHash !== row.termsHash || row.agreement.acceptance?.acceptedById !== community.representativeId) fail(409, "INVALID_CAMPAIGN_TERMS");
     try { assertScheduledPolicy(row); } catch { fail(409,"INVALID_SCHEDULED_COLLECTOR_POLICY"); }
-    if (community.discordGuildId !== pre.agreement.community?.discordGuildId || await linkedDiscord(tx, actorId) !== discordId) fail(409, "DISCORD_IDENTITY_CHANGED");
+    await tx.$queryRaw`SELECT id FROM "SocialAccount" WHERE id = ${account.id}::uuid FOR SHARE`;
+    const current = await linkedDiscord(tx, actorId);
+    if (community.discordGuildId !== pre.agreement.community?.discordGuildId ||
+        current.providerAccountId !== discordId || current.id !== account.id || +current.updatedAt !== +account.updatedAt) fail(409, "DISCORD_IDENTITY_CHANGED");
     const now = new Date();
     if (!campaignIsOpen(row.opensAt, row.closesAt, now) || now.getTime() - verifiedAt.getTime() > 30000) fail(409, "CAMPAIGN_CLOSED_OR_PROOF_STALE");
     if (!joinedBeforeCutoff(joinedAt, row.opensAt)) fail(403, "COMMUNITY_MEMBERSHIP_TOO_RECENT");

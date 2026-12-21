@@ -64,17 +64,17 @@ export function errorHandler(
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   next: NextFunction
 ): void {
-  console.error("Error caught by global handler:", error);
+  console.error("API request failed", isPrismaError(error) ? error.code : "request_error");
 
   const statusCode = error.status || error.statusCode || 500;
-  const isProduction = env.NODE_ENV === "production";
+  const isProduction = env.NODE_ENV === "production" || env.RAVEN_STAGING_MODE === "true";
 
   let message: string;
 
   if (isPrismaError(error)) {
     message = getSafePrismaMessage(error);
   } else if (statusCode >= 400 && statusCode < 500) {
-    message = error.message || "Bad request.";
+    message = isProduction ? "Bad request." : error.message || "Bad request.";
   } else if (isProduction) {
     message = "An internal server error occurred.";
   } else {

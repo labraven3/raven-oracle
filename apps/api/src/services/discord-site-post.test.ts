@@ -34,6 +34,7 @@ test("guild, channel, member and role permission overwrites are enforced without
   const ch = { id: channel, guild_id: guild, name: "giveaways", type: 0, permission_overwrites: [overwrite] };
   const check = (changes = {}) => destination(config, { ...ch, ...changes }, roles, member);
   assert.equal(check().roleName, "Members");
+  assert.equal(destination(config, { ...ch, permission_overwrites: [] }, roles, member, true).roleName, "Members");
   assert.throws(() => check({ permission_overwrites: [] }), /restricted/);
   assert.throws(() => check({ permission_overwrites: [overwrite, { id: app, type: 1, deny: "131072", allow: "0" }] }), /restricted/);
   assert.throws(() => check({ permission_overwrites: [{ ...overwrite, deny: "16384" }] }), /Embed Links/);
@@ -148,7 +149,7 @@ test("reviewed website giveaway uses a private interaction and TEST never pings 
     requirements: raffleRequirements(config, [{ type: "DISCORD_JOIN", target: guild, targetUrl: null }], false, true) };
   const cover = postCover(source.id, projectId, { logoUrl: null, bannerUrl: null });
   const data = message(config, source, cover);
-  assert.deepEqual(data.allowed_mentions, { parse: [], roles: [] });
+  assert.deepEqual(data.allowed_mentions, { parse: [], roles: [], users: [], replied_user: false });
   assert.doesNotMatch(JSON.stringify(data), /<@|@everyone|Notified role|Link X|wallet/i);
   assert.deepEqual(data.components[0]!.components[0], {
     type: 2, style: 1, label: "Join Giveaway", custom_id: "raven:site:" + source.id });
@@ -159,4 +160,19 @@ test("reviewed website giveaway uses a private interaction and TEST never pings 
   assert.equal(p.links[0]?.url, null);
   assert.notEqual(p.digest, preview(config, { ...source, silent: false }, dest, cover).digest);
   assert.notEqual(p.digest, preview(config, { ...source, direct: false }, dest, cover).digest);
+});
+
+test("partner authority requires the matching guild owner or explicit Administrator role", async () => {
+  const { guildAuthority } = await import("./collabs/discord-authority.js");
+  const subject = "151111111111111117";
+  const server = { id:guild, owner_id:subject, roles:[{ id:role, permissions:"8" }] };
+  const member = { user:{ id:subject }, roles:[] };
+  assert.equal(guildAuthority(guild, subject, server, member), "OWNER");
+  assert.equal(guildAuthority(guild, subject, { ...server, owner_id:app }, { ...member, roles:[role] }), "ADMINISTRATOR");
+  assert.throws(() => guildAuthority(guild, subject, { ...server, owner_id:app }, member));
+  assert.throws(() => guildAuthority(guild, subject, { ...server, owner_id:app, roles:[{id:role, permissions:"32"}] }, { ...member, roles:[role] }));
+  assert.throws(() => guildAuthority(channel, subject, server, member));
+  assert.throws(() => guildAuthority(guild, app, server, member));
+  assert.throws(() => guildAuthority(guild, subject, server, { ...member, pending:true }));
+  assert.throws(() => guildAuthority(guild, subject, server, { ...member, user:{ id:subject, bot:true } }));
 });

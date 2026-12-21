@@ -27,7 +27,7 @@ export function privateResult(result: Result, raffle: string, discord: string) {
   const signIn = result.status === "auth";
   const path = signIn || result.status === "missing" ? intentPath(issueIntent(raffle, discord)) : rafflePath(raffle).split("?")[0]!;
   const label = signIn ? (result.provider === "x" ? "Verify and connect X" : "Continue with Discord") : "View giveaway";
-  return { content: result.message.slice(0, 1900), allowed_mentions: { parse: [] },
+  return { content: result.message.slice(0, 1900), allowed_mentions: { parse: [], roles: [], users: [], replied_user: false },
     components: [{ type: 1, components: [{ type: 2, style: 5, label, url: env.WEB_ORIGIN + path }] }] };
 }
 

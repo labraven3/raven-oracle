@@ -149,3 +149,17 @@ test("site interaction requires the installed application, channel, signed guild
     assert.equal(siteButton(site), null);
   } finally { Object.assign(env, saved); }
 });
+
+test("email verification and OTP challenges cannot be interchanged or extended", async () => {
+  const { createOtpChallenge, createEmailVerificationToken, verifyOtpChallenge, verifyEmailVerificationToken } = await import("./email.service.js");
+  const email = "fixture@example.test", id = "fixture";
+  const { challenge, code } = createOtpChallenge(id, email);
+  const link = createEmailVerificationToken(id, email, null);
+  assert.equal(verifyEmailVerificationToken(link).email, email);
+  assert.equal(verifyOtpChallenge(challenge, id, email, code).userId, id);
+  assert.throws(() => verifyEmailVerificationToken(challenge));
+  assert.throws(() => verifyEmailVerificationToken(link + ".suffix"));
+  assert.throws(() => verifyOtpChallenge(link, id, email, code));
+  assert.throws(() => verifyOtpChallenge(challenge, id, "else@example.test", code));
+  assert.throws(() => verifyOtpChallenge(challenge, id, email, "000000"));
+});

@@ -27,7 +27,7 @@ function LoginForm() {
     localStorage.removeItem("raven_token");
     try {
       const returnTo = next.startsWith("/") && !next.startsWith("/admin") ? next : "/dashboard";
-      const response = await fetch(`${API_BASE_URL}/auth/${provider}/start?login=1&returnTo=${encodeURIComponent(returnTo)}`, { credentials: "omit", cache: "no-store" });
+      const response = await fetch(`${API_BASE_URL}/auth/${provider}/start?login=1&returnTo=${encodeURIComponent(returnTo)}`, { credentials: "include", cache: "no-store" });
       const data = await readResponse(response);
       if (!response.ok || !data.authorizationUrl) throw new Error(data.message || `${provider === "x" ? "X" : "Discord"} login is unavailable.`);
       window.location.assign(data.authorizationUrl);

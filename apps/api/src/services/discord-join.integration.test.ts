@@ -1,16 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { randomUUID, generateKeyPairSync, sign } from "node:crypto";
+import { createHash, randomUUID, generateKeyPairSync, sign } from "node:crypto";
 import express from "express";
 import { env } from "../config/env.js";
 import { prisma } from "../lib/prisma.js";
 import { discordInteractions } from "../routes/discord-interactions.js";
+import auth from "../routes/auth.js";
+import { createOtpChallenge } from "./email.service.js";
 import join from "../routes/discord-join.js";
 import discord from "../routes/discord-auth.js";
 import x from "../routes/x-auth.js";
 import { joinRaffle } from "./discord-join.service.js";
 import { projectEntryRules, readIntent } from "./discord-join-policy.js";
+import { verifyAuthToken, revokeSession, createAuthToken } from "./auth.service.js";
+import { authRateLimit } from "../middleware/security.js";
 import { drawRaffle } from "./raffle-draw.service.js";
 
 test("signed Discord clicks, real OAuth handlers, provider gates, PostgreSQL race and walletless draw", async t => {
@@ -33,7 +37,9 @@ test("signed Discord clicks, real OAuth handlers, provider gates, PostgreSQL rac
   const web = express();
   web.use("/interactions", discordInteractions());
   web.use(express.json());
+  web.use("/auth", auth);
   web.use("/join", join);
+  web.get("/limit", authRateLimit, (_req, res) => { res.sendStatus(204); });
   web.use("/discord", discord);
   web.use("/x", x);
   const server = web.listen(0, "127.0.0.1");
@@ -65,13 +71,14 @@ test("signed Discord clicks, real OAuth handlers, provider gates, PostgreSQL rac
   await create(raffle);
   await prisma.discordSitePost.create({ data: { kind: "raffle", sourceId: raffle, projectId, actorId: owner,
     guildId: guild, channelId: channel, roleId: env.DISCORD_SITE_ROLE_ID!, digest: "a".repeat(64), state: "SENT", messageId } });
-  let who = one, revoked = false, member = true, scoped = true, xReads = 0;
+  let who = one, revoked = false, member = true, scoped = true, xReads = 0, xRequests = 0;
   type Private = { content: string; components: { components: { url: string }[] }[]; allowed_mentions: { parse: string[] } };
   const replies: Private[] = [];
   globalThis.fetch = async (url, init) => {
     const u = new URL(String(url));
     const path = u.pathname;
     if (u.origin === "https://api.x.com") {
+      xRequests++;
       if (path === "/2/oauth2/token") return Response.json({ access_token: "x-fixture", expires_in: 1000, scope: "users.read tweet.read follows.read" });
       if (path === "/2/users/me") return Response.json({ data: { id: "1234567", username: "local_x_test" } });
       xReads++;
@@ -109,10 +116,16 @@ test("signed Discord clicks, real OAuth handlers, provider gates, PostgreSQL rac
       "x-signature-ed25519": sign(null, Buffer.from(ts + raw), privateKey).toString("hex"),
     } });
     assert.deepEqual(await ack.json(), { type: 5, data: { flags: 64 } });
+    if (seq === 1) {
+      const headers = { "Content-Type": "application/json", "x-signature-timestamp": ts,
+        "x-signature-ed25519": sign(null, Buffer.from(ts + raw), privateKey).toString("hex") };
+      assert.equal((await native(base + "/interactions", { method: "POST", headers, body: raw + " " })).status, 401);
+      assert.equal((await native(base + "/interactions", { method: "POST", headers, body: raw })).status, 200);
+    }
     for (let i = 0; i < 200 && !replies.length; i++) await new Promise(resolve => setTimeout(resolve, 20));
     const answer = replies.shift();
     assert.ok(answer);
-    assert.deepEqual(answer.allowed_mentions, { parse: [] });
+    assert.deepEqual(answer.allowed_mentions, { parse: [], roles: [], users: [], replied_user: false });
     return answer;
   };
   const post = async (id: string, body: unknown, cookie = "") => native(base + "/join/" + id, {
@@ -174,7 +187,12 @@ test("signed Discord clicks, real OAuth handlers, provider gates, PostgreSQL rac
   assert.match((await click(two)).content, /Join Discord server/);
   assert.equal(await prisma.raffleEntry.count({ where: { raffleId: raffle } }), 1);
   member = true;
-  assert.match((await click(two)).content, /One entry confirmed/);
+  const back = fresh.headers.get("location")!;
+  assert.ok(back.startsWith(origin + "/raffles/" + raffle + "?join=1#intent="));
+  assert.equal(readIntent(intent(back), raffle).discord, two);
+  const retry = await post(raffle, { ticket: intent(back) }, session(fresh));
+  assert.equal((await retry.json() as {status:string}).status, "joined");
+  assert.ok(!(await callback(reconnect.state, secondSession + "; " + reconnect.csrf)).headers.get("set-cookie"));
   assert.match((await click(two)).content, /Already entered/);
   assert.equal(await prisma.raffleEntry.count({ where: { raffleId: raffle } }), 2);
   assert.equal((await joinRaffle(raffle, { discord: two, messageId: channel })).status, "unavailable");
@@ -190,15 +208,24 @@ test("signed Discord clicks, real OAuth handlers, provider gates, PostgreSQL rac
   const needsX = randomUUID();
   await create(needsX);
   await prisma.raffleTask.create({ data: { raffleId: needsX, type: "X_FOLLOW", target: "99887", title: "Follow" } });
+  assert.equal((await native(base + "/x/start?login=1")).status, 503);
+  assert.equal((await joinRaffle(needsX, { discord: one })).status, "missing");
+  assert.equal(await prisma.raffleEntry.count({ where: { raffleId: needsX } }), 0);
+  assert.equal(xRequests, 0);
+  env.X_GIVEAWAY_NONMETERED_READS = "true"; // mocked transport only
   assert.equal((await joinRaffle(needsX, { discord: one })).provider, "x");
   const linkX = await start(needsX, undefined, oneSession);
   const connected = await callback(linkX.state, oneSession + "; " + linkX.csrf, "x");
+  env.X_GIVEAWAY_NONMETERED_READS = "false";
+  assert.equal(xRequests, 2);
   assert.ok(connected.headers.get("location")!.includes("/raffles/" + needsX + "?join=1#intent="));
   assert.equal((await joinRaffle(needsX, { discord: one })).status, "missing");
   assert.equal(xReads, 0);
+  assert.equal(xRequests, 2);
   env.X_GIVEAWAY_NONMETERED_READS = "true"; // fixture transport only
   assert.equal((await joinRaffle(needsX, { discord: one })).status, "joined");
   assert.equal(xReads, 1);
+  env.X_GIVEAWAY_NONMETERED_READS = "false";
   const captcha = randomUUID();
   await create(captcha, { captchaRequired: true });
   assert.match((await joinRaffle(captcha, { discord: one })).message, /CAPTCHA/);
@@ -214,4 +241,42 @@ test("signed Discord clicks, real OAuth handlers, provider gates, PostgreSQL rac
   const draw = await drawRaffle(raffle, owner);
   assert.equal(draw.winners.length, 1);
   assert.equal(draw.winners[0]!.walletAddressSnapshot, null);
+  assert.equal(replies.length, 0);
+  assert.equal((await native(base + "/join/" + raffle, { method:"POST", headers: { Origin: "https://other.invalid",
+    "Content-Type":"application/json", Cookie:oneSession }, body: "{}" })).status, 403);
+  const login = await native(base + "/discord/start?login=1&returnTo=%2F%2Fevil.invalid");
+  const state = new URL((await login.json() as {authorizationUrl:string}).authorizationUrl).searchParams.get("state")!;
+  const csrf = login.headers.getSetCookie()[0]!.split(";")[0]!;
+  assert.ok(!(await callback(state, "")).headers.get("set-cookie"));
+  assert.ok(!(await callback(state, oneSession + "; " + csrf)).headers.get("set-cookie"));
+  assert.ok(!(await callback(state + "x", csrf)).headers.get("set-cookie"));
+  const ok = await callback(state, csrf);
+  assert.equal(ok.headers.get("location"), origin + "/dashboard");
+  assert.ok(!(await callback(state, csrf)).headers.get("set-cookie"));
+  const jwt = session(ok).slice("raven_token=".length);
+  assert.equal((await verifyAuthToken(jwt, "user"))?.id, account2.userId);
+  await assert.rejects(verifyAuthToken(jwt, "admin"));
+  const independent = await createAuthToken(account2.userId);
+  assert.equal((await native(base+"/auth/logout",{method:"POST",headers:{Cookie:session(ok)}})).status,200);
+  await revokeSession(jwt, "user");
+  assert.equal(await verifyAuthToken(jwt, "user"), null);
+  assert.ok(await verifyAuthToken(independent, "user"));
+  assert.equal(await verifyAuthToken(await createAuthToken(account2.userId, "admin"), "admin"), null);
+  await prisma.user.update({ where: { id:account2.userId }, data:{ status:"SUSPENDED" } });
+  assert.equal(await verifyAuthToken(independent, "user"), null);
+  const email = "new-" + randomUUID() + "@example.test";
+  const { code, challenge } = createOtpChallenge(account.userId, email);
+  await prisma.emailOtpRequest.create({data:{ userId:account.userId,
+    digest:createHash("sha256").update(challenge).digest("hex"), expiresAt:new Date(Date.now()+60000) }});
+  const confirm = (value:string) => native(base + "/auth/email/verify-otp", {method:"POST",
+    headers:{ Cookie:oneSession, "Content-Type":"application/json" }, body:JSON.stringify({email,challenge,code:value})});
+  assert.equal((await confirm("000000")).status,400);
+  assert.deepEqual((await Promise.all([confirm(code),confirm(code)])).map(x=>x.status).sort(),[200,400]);
+  assert.equal((await prisma.user.findUniqueOrThrow({where:{id:account.userId}})).email,email);
+  assert.equal(await prisma.emailOtpRequest.count({where:{userId:account.userId}}),0);
+  const logs = await prisma.authAuditLog.findMany({ where: { userId: account.userId, event:"OAUTH_LOGIN_SUCCESS" } });
+  assert.ok(logs.length > 0);
+  assert.doesNotMatch(JSON.stringify(logs), /fixture-token|access_token|raven_token|authorizationUrl/);
+  for (let i=0; i<30; i++) assert.equal((await native(base + "/limit")).status, 204);
+  assert.equal((await native(base + "/limit")).status, 429);
 });

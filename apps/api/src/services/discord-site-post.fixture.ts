@@ -1,3 +1,4 @@
+import { mockPartner } from "./discord-authority.fixture.js";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -51,16 +52,21 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
     };
     assert.equal((await request(path, founder)).status, 404);
     Object.assign(env, { RAVEN_STAGING_MODE: "true", WEB_ORIGIN: origin, COLLAB_PLANNING_ENABLED: "true",
-      DISCORD_BOT_TOKEN: "disposable-transport", DISCORD_GIVEAWAY_APP_ID: app, DISCORD_GIVEAWAY_GUILDS: guild,
+      DISCORD_BOT_TOKEN: "disposable-transport", DISCORD_GIVEAWAY_APP_ID: app, DISCORD_CLIENT_ID: app, DISCORD_GIVEAWAY_GUILDS: guild,
       DISCORD_SITE_POSTS_ENABLED: "true", DISCORD_SITE_PROJECT_IDS: projectId + "," + raffleProject, DISCORD_SITE_CHANNEL_ID: channel,
       DISCORD_SITE_ROLE_ID: role });
+    let authorized = true;
+    const partner = await prisma.collabCommunity.findUniqueOrThrow({ where: { discordGuildId: guild } });
     let reads = 0, mode = "OK", attach = true;
     const sent: string[] = [];
     globalThis.fetch = async (input, init) => {
       const url = new URL(String(input));
       assert.equal(url.origin, "https://discord.com");
       assert.equal(init?.redirect, "error");
-      assert.equal(new Headers(init?.headers).get("authorization"), "Bot disposable-transport");
+      assert.equal(new Headers(init?.headers).get("authorization"),
+        url.pathname.endsWith("/oauth2/@me") ? "Bearer disposable-authority" : "Bot disposable-transport");
+      const proof = mockPartner(url.pathname, guild, partner.representativeDiscordId, authorized);
+      if (proof) return proof;
       if (init?.method === "POST") {
         assert.equal(url.pathname, "/api/v10/channels/" + channel + "/messages");
         assert.ok(init.body instanceof FormData);
@@ -74,7 +80,9 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
         assert.equal(payload.attachments[0].id, 0);
         assert.equal(payload.embeds[0].image.url, "attachment://" + file.name);
         assert.equal(payload.components.length, 1);
-        assert.deepEqual(payload.allowed_mentions, { parse: [], roles: payload.content.startsWith("TEST") ? [] : [role] });
+        assert.deepEqual(payload.allowed_mentions, { parse: [], roles: [], users: [], replied_user: false });
+        assert.match(payload.content, /^TEST · /);
+        assert.doesNotMatch(raw, /<@|@everyone|@here/i);
         const bytes = Buffer.from(await file.arrayBuffer());
         if (!sent.length) {
           assert.equal(file.type, "image/jpeg");
@@ -96,7 +104,7 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
       if (url.pathname.endsWith("/members/" + app)) return Response.json({ roles: [], user: { id: app, bot: true } });
       if (url.pathname.endsWith("/roles")) return Response.json([
         { id: guild, name: "everyone", permissions: attach ? "52224" : "19456", mentionable: false },
-        { id: role, name: "Test role", permissions: "0", mentionable: true },
+        { id: role, name: "Test role", permissions: "0", mentionable: false },
       ]);
       assert.equal(url.pathname, "/api/v10/channels/" + channel);
       return Response.json({ id: channel, guild_id: guild, type: 0, name: "test", permission_overwrites: [] });
@@ -138,6 +146,10 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
     await changeMember(projectId, founder, cm, "AUDITOR");
     assert.equal((await request(campaign, cm, { digest: cp.data.digest })).status, 403);
     await changeMember(projectId, founder, cm, "CM");
+    authorized = false;
+    assert.equal((await request(campaign, cm, { digest: cp.data.digest })).status, 403);
+    assert.equal(sent.length, 0);
+    authorized = true;
     const campaignSend = await request(campaign, cm, { digest: cp.data.digest });
     assert.equal(campaignSend.data.state, "SENT");
     assert.equal(campaignSend.data.media, null);
@@ -197,7 +209,7 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
   } finally {
     server.close();
     globalThis.fetch = native;
-    Object.assign(env, saved, { DISCORD_GIVEAWAY_APP_ID: saved.DISCORD_GIVEAWAY_APP_ID,
+    Object.assign(env, saved, { DISCORD_CLIENT_ID: saved.DISCORD_CLIENT_ID, DISCORD_GIVEAWAY_APP_ID: saved.DISCORD_GIVEAWAY_APP_ID,
       DISCORD_GIVEAWAY_GUILDS: saved.DISCORD_GIVEAWAY_GUILDS, DISCORD_SITE_PROJECT_IDS: saved.DISCORD_SITE_PROJECT_IDS,
       DISCORD_SITE_CHANNEL_ID: saved.DISCORD_SITE_CHANNEL_ID, DISCORD_SITE_ROLE_ID: saved.DISCORD_SITE_ROLE_ID });
   }
