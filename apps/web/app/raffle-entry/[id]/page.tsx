@@ -5,6 +5,7 @@ import { scheduleRequest } from "@/lib/client-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import VerifiedGiveaway, { directEntry } from "@/components/VerifiedGiveaway";
 import RaffleCaptchaGate from "../../../components/RaffleCaptchaGate";
 import { API_BASE_URL } from "@/lib/api-config";
 
@@ -59,6 +60,8 @@ export default function RaffleEntryPage() {
   useEffect(()=>{if(!entry||!user||!pending||walletSubmitted)return;const timer=window.setTimeout(async()=>{const task=tasks.find(t=>t.id===pending);if(task){await verify(task,true);await verifyAll(true);}sessionStorage.removeItem("raven_pending_task");setPending(null);},900);return()=>window.clearTimeout(timer);},[entry,pending,tasks,user,verify,verifyAll,walletSubmitted]);
   useEffect(()=>{const fn=()=>{const p=pendingRef.current;if(!p||!entry||walletSubmitted)return;const task=tasks.find(t=>t.id===p);if(task){setMessage(`Checking ${task.title}…`);void verify(task,false).then(()=>verifyAll(true));sessionStorage.removeItem("raven_pending_task");setPending(null);}};window.addEventListener("focus",fn);return()=>window.removeEventListener("focus",fn);},[entry,tasks,verify,verifyAll,walletSubmitted]);
 
+  if (raffle && raffle.id === id && directEntry(raffle.entryRules))
+    return <VerifiedGiveaway key={id} raffle={raffle} tasks={tasks} fcfs={rules(raffle.entryRules).raffleType === "FCFS"} />;
   if(loading)return <main className="min-h-screen bg-[#f5f6f8]"><div className="mx-auto max-w-5xl p-16 text-center text-sm text-slate-400">Loading giveaway…</div></main>;
   if(!raffle)return <main className="min-h-screen bg-[#f5f6f8]"><div className="mx-auto max-w-5xl p-16 text-center text-sm text-red-500">{message||"Raffle not found"}</div></main>;
   return <main className="min-h-screen bg-[#f5f6f8] text-[#1a1b22] dark:bg-[#07070a] dark:text-zinc-100"><RaffleCaptchaGate raffleId={id}><div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8"><Link href="/raffles" className="text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white">Home / All Raffles / {raffle.title}</Link>

@@ -27,6 +27,7 @@ const envSchema = z.object({
   WEB_ORIGIN: z.string().url("WEB_ORIGIN must be a valid URL").default("http://localhost:3000"),
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required").optional(),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters long"),
+  X_GIVEAWAY_NONMETERED_READS: z.enum(["true", "false"]).default("false"),
   X_CLIENT_ID: z.string().min(1).optional(), X_CLIENT_SECRET: z.string().min(1).optional(), X_REDIRECT_URI: z.string().url().optional(),
   DISCORD_CLIENT_ID: z.string().min(1).optional(), DISCORD_CLIENT_SECRET: z.string().min(1).optional(), DISCORD_REDIRECT_URI: z.string().url().optional(),
   DISCORD_GIVEAWAYS_ENABLED: z.enum(["true", "false"]).default("false"),

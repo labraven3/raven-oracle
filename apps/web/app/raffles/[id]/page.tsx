@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import RaffleFacts from "@/components/RaffleFacts";
 import { useParams, useRouter } from "next/navigation";
+import VerifiedGiveaway, { directEntry } from "@/components/VerifiedGiveaway";
 import RaffleCaptchaGate from "../../../components/RaffleCaptchaGate";
 import { API_BASE_URL } from "@/lib/api-config";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -165,7 +166,7 @@ export default function RafflePage() {
   };
 
   useEffect(() => {
-    if (autoJoin.current || loading || !user || !raffle || entry) return;
+    if (directEntry(raffle?.entryRules) || autoJoin.current || loading || !user || !raffle || entry) return;
     if (new URLSearchParams(window.location.search).get("join") !== "1") return;
     autoJoin.current = true;
     void startEntry();
@@ -231,6 +232,8 @@ export default function RafflePage() {
     }
   };
 
+  if (raffle && raffle.id === id && directEntry(raffle.entryRules))
+    return <VerifiedGiveaway key={id} raffle={raffle} tasks={tasks} fcfs={entryRules(raffle.entryRules).raffleType === "FCFS"} />;
   if (loading) return <main className={`min-h-screen ${page}`}><div className={`mx-auto max-w-6xl px-5 py-16 ${muted}`}>Loading raffle…</div></main>;
   if (!raffle) return <main className={`min-h-screen ${page}`}><div className={`mx-auto max-w-2xl px-5 py-20 text-center ${muted}`}>{message || "Raffle not found"}</div></main>;
 

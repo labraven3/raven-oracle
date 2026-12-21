@@ -1,3 +1,4 @@
+import { siteButton, finishSiteButton } from "../services/discord-join-interaction.js";
 import { createPublicKey, verify } from "node:crypto";
 import express from "express";
 import { env } from "../config/env.js";
@@ -39,6 +40,14 @@ export function discordInteractions(config = giveawayConfig(env), dispatch = exe
     if (!body || typeof body !== "object" || !("type" in body)) { res.sendStatus(400); return; }
     if ("application_id" in body && body.application_id !== config.app) { res.sendStatus(401); return; }
     if (body.type === 1) { res.json({ type: 1 }); return; }
+    const site = siteButton(body);
+    if (site) {
+      res.once("finish", () => {
+        void finishSiteButton(site).catch(() => console.warn("Could not deliver private giveaway response", site.id));
+      });
+      res.json({ type: 5, data: { flags: 64 } });
+      return;
+    }
     const r = parseRequest(body, config.app, config.guilds);
     if (typeof r === "string") { res.json(reply(r)); return; }
     try { res.json(await dispatch(r)); }

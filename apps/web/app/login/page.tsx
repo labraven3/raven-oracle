@@ -15,7 +15,8 @@ async function readResponse(response: Response) {
 
 function LoginForm() {
   const params = useSearchParams();
-  const next = params.get("next") || "/dashboard";
+  const target = params.get("next") || "";
+  const next = /^\/(?![\/\\]|admin)/.test(target) && !/[\s\\]/.test(target) ? target : "/dashboard";
   const [loginError, setError] = useState<string | null>(null);
   const error = loginError ?? (params.get("status") === "error" ? params.get("message") : "");
   const [oauthLoading, setOauthLoading] = useState<"x" | "discord" | null>(null);

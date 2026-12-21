@@ -356,6 +356,33 @@ with sync_playwright() as pw:
             assert facts.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
             if path == "/":
                 facts.locator("xpath=ancestor::a").screenshot(path=str(output / f"raffle-card-{width}.jpg"), type="jpeg", quality=90)
+        # Simulated HTTP boundaries only. Signed callbacks and the real DB run separately.
+        sample["entryRules"] = {"joinMode": "DISCORD_VERIFIED_V1", "walletRequired": False}
+        attempts = []
+
+        def start_join(route):
+            data = route.request.post_data_json
+            attempts.append(data)
+            assert data["confirm"] is False
+            if data["ticket"] == "initial":
+                route.fulfill(json={"status": "auth", "provider": "discord", "message": "Sign in with Discord.",
+                                    "authorizationUrl": base + "/fixture-oauth"})
+            else:
+                assert data["ticket"] == "returned"
+                route.fulfill(json={"status": "joined", "message": "One entry confirmed."})
+
+        f.route(base + "/api/discord/raffle-join/" + raffle, start_join)
+        f.route(base + "/fixture-oauth", lambda route: route.fulfill(status=302, headers={
+            "Location": base + "/raffles/" + raffle + "?join=1#intent=returned"}))
+        f.goto(base + "/raffles/" + raffle + "?join=1#intent=initial", wait_until="domcontentloaded")
+        connect = f.get_by_role("link", name="Continue with Discord", exact=True)
+        expect(connect).to_be_visible()
+        expect(f.get_by_text("Payout wallet", exact=True)).to_have_count(0)
+        connect.click()
+        expect(f.get_by_text("One entry confirmed.", exact=True)).to_be_visible(timeout=12000)
+        assert [item["ticket"] for item in attempts] == ["initial", "returned"]
+        assert urlsplit(f.url).path == "/raffles/" + raffle and "intent=" not in f.url
+        capture(f, "verified-discord-return")
         print("Discord UI fixture passed", width, "two buttons, linked requirements, cover, receipt, cancel, explicit post and raffle facts", flush=True)
         for context in (collector, reviewer, partner, cm, founder):
             context.close()

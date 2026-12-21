@@ -74,7 +74,7 @@ export async function exerciseSitePosts(projectId: string, campaignId: string, g
         assert.equal(payload.attachments[0].id, 0);
         assert.equal(payload.embeds[0].image.url, "attachment://" + file.name);
         assert.equal(payload.components.length, 1);
-        assert.deepEqual(payload.allowed_mentions, { parse: [], roles: [role] });
+        assert.deepEqual(payload.allowed_mentions, { parse: [], roles: payload.content.startsWith("TEST") ? [] : [role] });
         const bytes = Buffer.from(await file.arrayBuffer());
         if (!sent.length) {
           assert.equal(file.type, "image/jpeg");

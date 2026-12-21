@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import RaffleFacts from "@/components/RaffleFacts";
 import { useParams, useRouter } from "next/navigation";
+import VerifiedGiveaway, { directEntry } from "@/components/VerifiedGiveaway";
 import RaffleCaptchaGate from "../../../components/RaffleCaptchaGate";
 import { API_BASE_URL } from "@/lib/api-config";
 
@@ -125,7 +126,7 @@ export default function FastRafflePage() {
   };
 
   useEffect(() => {
-    if (autoJoin.current || loading || !user || !raffle || entry) return;
+    if (directEntry(raffle?.entryRules) || autoJoin.current || loading || !user || !raffle || entry) return;
     if (new URLSearchParams(window.location.search).get("join") !== "1") return;
     autoJoin.current = true;
     void start();
@@ -195,6 +196,8 @@ export default function FastRafflePage() {
     finally { setBusy(false); }
   };
 
+  if (raffle && raffle.id === id && directEntry(raffle.entryRules))
+    return <VerifiedGiveaway key={id} raffle={raffle} tasks={tasks} fcfs={rules(raffle.entryRules).raffleType === "FCFS"} />;
   if (loading || !raffle) return <main className="min-h-screen bg-[#f5f6f8] dark:bg-[#07070a]"><div className="mx-auto max-w-6xl px-5 py-16 text-sm text-slate-500">{message || "Loading raffle…"}</div></main>;
 
   return (

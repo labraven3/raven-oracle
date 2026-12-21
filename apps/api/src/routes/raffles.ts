@@ -1,3 +1,4 @@
+import { verifiedGiveaway } from "../services/discord-join-policy.js";
 import { getProjectChains } from "../services/chain-config.service.js";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { prisma } from "../lib/prisma.js";
@@ -69,7 +70,7 @@ router.get("/:id", asyncRoute(async (req, res) => {
   }
 
   let replacementOpen = false;
-  if (isFcfs && raffle.status === "CLOSED") {
+  if (isFcfs && !verifiedGiveaway(raffle.entryRules) && raffle.status === "CLOSED") {
     const [eligibleCount, pendingCount] = await Promise.all([
       prisma.raffleEntry.count({ where: { raffleId, status: "ELIGIBLE", walletAddressId: { not: null }, walletAddressSnapshot: { not: null } } }),
       prisma.raffleEntry.count({ where: { raffleId, status: "PENDING" } }),

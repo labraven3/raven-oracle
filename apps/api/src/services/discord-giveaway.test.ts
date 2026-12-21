@@ -117,3 +117,35 @@ test("raw signature verification, PING, disabled route, stale, tampered and malf
   assert.equal(requests[0]?.action.kind, "enter");
   assert.equal(requests.length, 1);
 });
+
+test("join intent rejects tampering, wrong raffle, wrong Discord subject and exact expiry", async () => {
+  const { readIntent, issueIntent } = await import("./discord-join-policy.js");
+  const { resumePath } = await import("./discord-join-oauth.js");
+  const raffle = "a9d8bdcb-b657-48f9-b16c-3b0658622209";
+  const start = Date.now(), ticket = issueIntent(raffle, user, start);
+  assert.equal(readIntent(ticket, raffle, start).discord, user);
+  assert.throws(() => readIntent(ticket + "0", raffle));
+  assert.throws(() => readIntent("A" + ticket.slice(1), raffle));
+  assert.throws(() => readIntent(ticket, raffle.slice(0, -1) + "8"));
+  assert.throws(() => readIntent(ticket, raffle, start + 600000));
+  assert.throws(() => resumePath(ticket, app));
+  assert.ok(resumePath(ticket, user).startsWith("/raffles/" + raffle + "?join=1#intent="));
+});
+
+test("site interaction requires the installed application, channel, signed guild member and bot message", async () => {
+  const { siteButton } = await import("./discord-join-interaction.js");
+  const saved = { ...env };
+  try {
+    Object.assign(env, options, { DISCORD_CLIENT_SECRET: "fixture", DISCORD_REDIRECT_URI: options.WEB_ORIGIN + "/api/auth/discord/callback",
+      DISCORD_SITE_POSTS_ENABLED: "true", DISCORD_SITE_CHANNEL_ID: channel, DISCORD_SITE_ROLE_ID: role,
+      DISCORD_BOT_TOKEN: "local-test", DISCORD_SITE_PROJECT_IDS: "a9d8bdcb-b657-48f9-b16c-3b0658622209" });
+    const site = { ...button, token: "disposable-only", message: { id, author: { id: app, bot: true } },
+      data: { component_type: 2, custom_id: "raven:site:a9d8bdcb-b657-48f9-b16c-3b0658622209" } };
+    assert.equal(siteButton(site)?.discord, user);
+    for (const change of [{ member: undefined, user: { id: user } }, { channel_id: app }, { guild_id: role },
+      { message: { id, author: { id: user, bot: true } } }, { member: { ...member, pending: true } }, { application_id: user }])
+      assert.equal(siteButton({ ...site, ...change }), null);
+    env.COLLAB_SETTLEMENT_ENABLED = "true";
+    assert.equal(siteButton(site), null);
+  } finally { Object.assign(env, saved); }
+});

@@ -1,3 +1,4 @@
+import { verifiedGiveaway } from "./discord-join-policy.js";
 import { prisma } from "../lib/prisma.js";
 import { Prisma } from "@prisma/client";
 
@@ -118,10 +119,47 @@ export async function evaluateRaffleEntry(
     throw new Error("Raffle entry not found");
   }
 
-  const rules = getRules(entry.raffle.entryRules);
+  if (verifiedGiveaway(entry.raffle.entryRules)) {
+    throw new Error("Verified Discord entries are evaluated atomically at join time.");
+  }
+  const required = await prisma.raffleTask.findMany({
+    where: { raffleId: entry.raffleId, isRequired: true }, select: { id: true },
+  });
+  const confirmed = await prisma.raffleTaskVerification.count({
+    where: { entryId, userId: entry.userId, raffleTaskId: { in: required.map(t => t.id) },
+      status: "VERIFIED", verifiedAt: { not: null }, evidence: { path: ["method"], equals: "provider_v1" } },
+  });
+  const { eligible, reasons, risk } = assessEntry(entry.raffle.entryRules, entry, confirmed === required.length);
+  await prisma.raffleEntry.update({
+    where: { id: entry.id },
+    data: {
+      status: eligible ? "ELIGIBLE" : "INELIGIBLE",
+      eligibilityCheckedAt: new Date(),
+      eligibilityReasons: reasons,
+      riskScore: risk.score,
+      riskLevel: risk.riskLevel,
+      riskSignals: risk.signals as Prisma.InputJsonValue,
+    },
+  });
+
+  return {
+    status: eligible ? "ELIGIBLE" : "INELIGIBLE",
+    reasons,
+    riskScore: risk.score,
+    riskLevel: risk.riskLevel,
+    riskSignals: risk.signals,
+  };
+}
+
+
+export function assessEntry(entryRules: unknown,
+  entry: Parameters<typeof calculateRiskScore>[0] & { walletAddressId: string | null },
+  tasksConfirmed: boolean) {
+  const rules = getRules(entryRules);
 
   const reasons: Record<string, string> = {};
 
+  if (!tasksConfirmed) reasons.tasks = "Required tasks need provider verification";
   if (rules.walletRequired && !entry.walletAddressId) {
     reasons.walletRequired = "A wallet is required for this raffle";
   }
@@ -178,23 +216,5 @@ export async function evaluateRaffleEntry(
     reasons.result = "Entry passed all configured eligibility checks";
   }
 
-  await prisma.raffleEntry.update({
-    where: { id: entry.id },
-    data: {
-      status: eligible ? "ELIGIBLE" : "INELIGIBLE",
-      eligibilityCheckedAt: new Date(),
-      eligibilityReasons: reasons,
-      riskScore: risk.score,
-      riskLevel: risk.riskLevel,
-      riskSignals: risk.signals as Prisma.InputJsonValue,
-    },
-  });
-
-  return {
-    status: eligible ? "ELIGIBLE" : "INELIGIBLE",
-    reasons,
-    riskScore: risk.score,
-    riskLevel: risk.riskLevel,
-    riskSignals: risk.signals,
-  };
+  return { eligible, reasons, risk };
 }

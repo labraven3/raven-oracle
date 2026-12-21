@@ -79,3 +79,6 @@ test("Postgres giveaway lifecycle, interaction replay, guild isolation and concu
   await prisma.discordGiveawayEntry.deleteMany({ where: { giveawayId: id, userId: entrant } });
   assert.match((await play(proof, {}, 64000)).data.content, /integrity check failed/);
 });
+
+// Keep website-button regression coverage in the existing PostgreSQL CI gate.
+import "./discord-join.integration.test.js";

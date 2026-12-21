@@ -1,3 +1,4 @@
+import discordJoin from "../routes/discord-join.js";
 import discordSitePosts from "../routes/discord-site-posts.js";
 import { discordInteractions } from "../routes/discord-interactions.js";
 import express from "express";
@@ -61,6 +62,7 @@ export function createApp() {
   app.use("/api/discord/interactions", discordInteractions());
   app.use(express.json({ limit: "1mb" }));
   app.use("/api/health", healthRouter);
+  app.use("/api/discord/raffle-join", discordJoin);
   app.use("/api/discord/site-posts", discordSitePosts);
   app.use("/api/users", usersRouter);
   app.use("/api/auth", authRouter);

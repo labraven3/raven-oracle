@@ -37,7 +37,7 @@ const action = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("proof"), id: snowflake, page: z.int().min(1).max(35).optional() }),
 ]);
 const bits = z.string().regex(/^[0-9]{1,22}$/);
-const guildEvent = z.object({
+export const guildEvent = z.object({
   id: snowflake, application_id: snowflake, guild_id: snowflake, channel_id: snowflake,
   authorizing_integration_owners: z.object({ "0": snowflake }),
   app_permissions: bits, type: z.number(), data: z.unknown(),

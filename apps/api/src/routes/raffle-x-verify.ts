@@ -52,8 +52,6 @@ router.post("/:raffleId/tasks/:taskId/verify", requireAuth, async (req, res, nex
       return res.status(400).json({ success: false, message: "This entry was started after the raffle ended" });
     }
 
-    // Temporary trust-based mode for ALL social tasks.
-    // No X, Discord, OAuth token refresh, or external verification API is used.
     const result = await verifyRaffleTask(taskId, entry.id, req.userId);
     return res.json({ success: true, taskId, entryId: entry.id, ...result });
   } catch (error) {

@@ -230,6 +230,7 @@ model SocialAccount {
   accessTokenEncrypted String?
   refreshTokenEncrypted String?
   tokenExpiresAt DateTime?
+  grantedScopes String?
   isActive Boolean @default(true)
   connectedAt DateTime @default(now())
   disconnectedAt DateTime?
@@ -419,7 +420,7 @@ model RaffleWinner {
   raffleId String @db.Uuid
   entryId String @db.Uuid
   userId String @db.Uuid
-  walletAddressSnapshot String
+  walletAddressSnapshot String?
   selectionRank Int
   status RaffleWinnerStatus @default(SELECTED)
   selectedAt DateTime @default(now())

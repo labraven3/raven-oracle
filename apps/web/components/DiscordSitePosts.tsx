@@ -9,7 +9,7 @@ import { getToken } from "@/lib/auth";
 
 type Item = { kind: "raffle" | "campaign"; id: string; title: string; state: "READY" | "PENDING" | "UNKNOWN" | "SENT" | "REJECTED" };
 type Preview = { state: "PREVIEW"; digest: string; channelName: string; roleName: string; endsAt: string;
-  announcement: string; links: { label: string; url: string }[];
+  silent?: boolean; announcement: string; links: { label: string; url: string | null }[];
   optionalLinks: { label: string; url: string }[];
   requirements: { label: string; url?: string }[];
   embed: { author: { name: string }; title: string; image: { url: string };
@@ -109,7 +109,7 @@ export default function DiscordSitePosts({ projectId, publishedId }: { projectId
       : item && (preview ? <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="min-w-0">
           <p className="mb-3 text-sm leading-relaxed text-zinc-200">
-            <strong className="mr-1 rounded bg-[#353964] px-1.5 py-0.5 text-[#e2e4ff]">@{preview.roleName}</strong>
+            {!preview.silent && <strong className="mr-1 rounded bg-[#353964] px-1.5 py-0.5 text-[#e2e4ff]">@{preview.roleName}</strong>}
             {preview.announcement}
           </p>
           <article aria-label="Raven giveaway preview" className="rounded-md border-l-4 border-[#62cdbb] bg-[#1b1d26] p-4">
@@ -141,7 +141,9 @@ export default function DiscordSitePosts({ projectId, publishedId }: { projectId
             <p className="mt-3 text-xs text-zinc-300">{preview.embed.footer.text}</p>
           </article>
           <div className="mt-2 flex flex-wrap gap-2">
-            {preview.links.map(link => <a key={link.label} href={link.url} target="_blank" rel="noopener noreferrer"
+            {preview.links.map(link => !link.url ?
+              <span key={link.label} className="rounded-md bg-indigo-600 px-3 py-2 text-xs text-white">{link.label} · in Discord</span>
+              : <a key={link.label} href={link.url} target="_blank" rel="noopener noreferrer"
               className="rounded-md bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/15">
               {link.label} <span aria-hidden="true">↗</span>
             </a>)}
@@ -150,7 +152,7 @@ export default function DiscordSitePosts({ projectId, publishedId }: { projectId
         <div className="self-start rounded-lg border border-white/15 p-4">
           <p className="text-xs font-semibold text-zinc-400">Posting to</p>
           <p className="mt-1 text-lg font-semibold text-white">#{preview.channelName}</p>
-          <p className="mt-2 text-sm leading-relaxed text-zinc-300">Posting notifies the selected role once. Open the links to check them before you send.</p>
+          <p className="mt-2 text-sm leading-relaxed text-zinc-300">{preview.silent ? "Silent test. No role will be mentioned." : "Posting notifies the selected role once. Open the links to check them before you send."}</p>
           {cover === "failed" && <p role="alert" className="mt-3 text-sm text-amber-200">Cover unavailable. Cancel and preview again before posting.</p>}
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" disabled={busy || cover !== "ready"} onClick={reviewOrSend} className={primary}>

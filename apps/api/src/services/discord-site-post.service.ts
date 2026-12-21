@@ -1,3 +1,4 @@
+import { verifiedGiveaway, joinConfig } from "./discord-join-policy.js";
 import { postCover } from "./discord-site-cover.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
@@ -69,11 +70,14 @@ async function source(tx: Tx, c: Config, actor: string, target: Target, chain: s
     if (!r || (!p.collabWorkspace && r.createdByUserId !== actor) || posted(r.entryRules) ||
         !campaignIsOpen(r.startsAt, r.endsAt, new Date())) reject();
     const config = rules(r.entryRules);
+    const direct = verifiedGiveaway(config);
+    if (direct && !joinConfig()) throw new SitePostError(409, "Discord entry is unavailable. Check staging OAuth and interaction settings.");
+    const silent = /^\s*TEST\b/i.test(r.title);
     const fcfs = config.raffleType === "FCFS";
     if (fcfs && await tx.raffleEntry.count({ where: { raffleId: id, status: { in: ["PENDING", "ELIGIBLE"] } } }) >= r.winnerCount) reject();
-    return { ...common, title: r.title, description: ["Prize: " + r.prizeName, r.description].filter(Boolean).join(" · "),
+    return { ...common, direct, silent, title: r.title, description: ["Prize: " + r.prizeName, r.description].filter(Boolean).join(" · "),
       type: fcfs ? "First come, first served" : "Raffle", spots: String(r.winnerCount), endsAt: r.endsAt,
-      network: chain, tasks: r.tasks, requirements: raffleRequirements(c, r.tasks, config.captchaRequired === true) };
+      network: chain, tasks: r.tasks, requirements: raffleRequirements(c, r.tasks, config.captchaRequired === true, direct) };
   }
   if (!c.planning || p.category !== "NFT" || !p.collabWorkspace) reject();
   const row = await tx.protectedCollabCampaign.findFirst({ where: { id, status: "OPEN",
@@ -140,5 +144,5 @@ export async function sitePost(c: Config, actor: string, target: Target, confirm
   });
   if (result.state === "REJECTED") throw new SitePostError(502, "Discord rejected the post. Check channel permissions or rate limits and preview again.");
   if (result.state === "UNKNOWN") throw new SitePostError(502, "Delivery unconfirmed. Check Discord. Further sends are blocked.");
-  return { state: "SENT" as const, media };
+  return { state: "SENT" as const, messageId: result.messageId, media };
 }

@@ -88,7 +88,7 @@ test("embed fixes destination, limits mentions, anchors join and binds preview t
     const data = message(config, { ...source, kind }, cover);
     const href = options.WEB_ORIGIN + (kind === "raffle" ? "/raffles/" : "/collabs/campaigns/") + source.id;
     assert.equal(data.components.length, 1);
-    assert.deepEqual(data.components[0]!.components.map(b => b.url), [href + "?join=1#join", href]);
+    assert.deepEqual(data.components[0]!.components.map(b => "url" in b ? b.url : undefined), [href + "?join=1#join", href]);
     assert.deepEqual(data.components[0]!.components.map(b => b.label), ["Join Giveaway", "View details"]);
     assert.ok(data.components.every(row => row.components.every(button => button.style === 5)));
     assert.ok(data.embeds[0]!.author.name.startsWith("Hosted by "));
@@ -139,4 +139,24 @@ test("project artwork is limited to uploaded raster files and fallback art varie
   const files = Array.from({ length: 32 }, (_, i) => defaultCover(String(i)));
   assert.equal(new Set(files).size, 2);
   assert.equal(files[0], defaultCover("0"));
+});
+
+test("reviewed website giveaway uses a private interaction and TEST never pings a role", () => {
+  const source: Source = { projectId, id: "26bd41cf-11a8-4187-a13b-9e799030f8ea", kind: "raffle",
+    title: "TEST member join", description: "TEST", host: "@everyone", endsAt: new Date("2030-01-01"),
+    network: "Solana", type: "Raffle", spots: "2", direct: true, silent: true,
+    requirements: raffleRequirements(config, [{ type: "DISCORD_JOIN", target: guild, targetUrl: null }], false, true) };
+  const cover = postCover(source.id, projectId, { logoUrl: null, bannerUrl: null });
+  const data = message(config, source, cover);
+  assert.deepEqual(data.allowed_mentions, { parse: [], roles: [] });
+  assert.doesNotMatch(JSON.stringify(data), /<@|@everyone|Notified role|Link X|wallet/i);
+  assert.deepEqual(data.components[0]!.components[0], {
+    type: 2, style: 1, label: "Join Giveaway", custom_id: "raven:site:" + source.id });
+  assert.equal(data.components[0]!.components[1]?.style, 5);
+  const dest = { channelName: "test", roleName: "test" };
+  const p = preview(config, source, dest, cover);
+  assert.equal(p.silent, true);
+  assert.equal(p.links[0]?.url, null);
+  assert.notEqual(p.digest, preview(config, { ...source, silent: false }, dest, cover).digest);
+  assert.notEqual(p.digest, preview(config, { ...source, direct: false }, dest, cover).digest);
 });

@@ -11,7 +11,7 @@ type Task = { type: "X_FOLLOW" | "X_LIKE" | "X_REPOST" | "DISCORD_JOIN"; target:
 const ravenX = "https://x.com/RavenOracle_";
 export type Source = { kind: Kind; id: string; projectId: string; host: string; title: string;
   description: string; type: string; spots: string; endsAt: Date; network: string; requirements: Requirement[];
-  tasks?: Task[] };
+  direct?: boolean; silent?: boolean; tasks?: Task[] };
 export class SitePostError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -101,8 +101,8 @@ const plain = (s: string, limit: number) => Array.from(s.replace(/(?:https?:\/\/
   .slice(0, limit).join("") || "See giveaway details";
 // Only link curated destinations when the required task actually points there.
 // A role mention identifies the audience, never a new eligibility condition.
-export function raffleRequirements(c: Config, tasks: Task[], captcha: boolean): Requirement[] {
-  const rows: Requirement[] = [{ label: "Link X and Discord to your Raven account" }];
+export function raffleRequirements(c: Config, tasks: Task[], captcha: boolean, direct = false): Requirement[] {
+  const rows: Requirement[] = [{ label: direct && !tasks.some(t => t.type.startsWith("X_")) ? "Link Discord to your Raven account" : "Link X and Discord to your Raven account" }];
   if (captcha) rows.push({ label: "Complete the captcha" });
   const labels = { X_FOLLOW: "Follow on X", X_LIKE: "Like on X", X_REPOST: "Repost on X", DISCORD_JOIN: "Join Discord" };
   const isRaven = (s: string) => /^(?:@?|https:\/\/(?:www\.)?(?:x|twitter)\.com\/)RavenOracle_\/?$/i.test(s);
@@ -148,7 +148,7 @@ export function message(c: Config, s: Source, cover: PostCover) {
       field("Spots", s.spots),
       field("Network", plain(s.network, 90)),
       field("Ends", "<t:" + deadline + ":R> · <t:" + deadline + ":f>"),
-      field("Notified role", "<@&" + c.role + ">"),
+      ...(s.silent ? [] : [field("Notified role", "<@&" + c.role + ">")]),
       field("Requirements", requirementsField(c, s.requirements), false),
     ],
     image: { url: "attachment://" + cover.filename },
@@ -156,10 +156,15 @@ export function message(c: Config, s: Source, cover: PostCover) {
   };
   const link = (label: string, href: string) => ({ type: 2, style: 5, label, url: href });
   return {
-    content: "<@&" + c.role + ">  ✦  A new omen from the Oracle. Entries are open.",
-    allowed_mentions: { parse: [], roles: [c.role] }, embeds: [embed],
+    content: s.silent ? "TEST · Raven Oracle staging · No prizes or mint rights." : "<@&" + c.role + ">  ✦  A new omen from the Oracle. Entries are open.",
+    allowed_mentions: { parse: [], roles: s.silent ? [] : [c.role] }, embeds: [embed],
     attachments: [{ id: 0, filename: cover.filename, description: "Giveaway cover" }],
-    components: [{ type: 1, components: [link("Join Giveaway", url + "?join=1#join"), link("View details", url)] }],
+    components: [{ type: 1, components: [
+      s.direct && s.kind === "raffle"
+        ? { type: 2, style: 1, label: "Join Giveaway", custom_id: "raven:site:" + s.id }
+        : link("Join Giveaway", url + "?join=1#join"),
+      link("View details", url),
+    ] }],
     nonce: hash([c.app, s.kind, s.id]).slice(0, 24), enforce_nonce: true,
   };
 }
@@ -167,10 +172,10 @@ export function preview(c: Config, source: Source, target: Awaited<ReturnType<ty
   const payload = message(c, source, cover);
   const digest = hash([c.guild, c.channel, target, source.projectId, source.tasks, cover.path, payload]);
   const embed = { ...payload.embeds[0]!, image: { url: origin + cover.path } };
-  return { ...target, digest, requirements: source.requirements, optionalLinks: communityLinks(c, source.requirements),
+  return { ...target, silent: !!source.silent, digest, requirements: source.requirements, optionalLinks: communityLinks(c, source.requirements),
     embed, endsAt: source.endsAt.toISOString(),
     announcement: payload.content.slice(payload.content.indexOf(">") + 1).trim(),
-    links: payload.components[0]!.components.map(({ label, url }) => ({ label, url })) };
+    links: payload.components[0]!.components.map(button => ({ label: button.label, url: "url" in button ? button.url : null })) };
 }
 
 // Discord may accept a message before it has populated image metadata.
