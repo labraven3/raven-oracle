@@ -210,6 +210,52 @@ with sync_playwright() as pw:
         expect(c.get_by_text("Appeal reviewed", exact=True)).to_be_visible()
         expect(c.get_by_text(rationale, exact=False)).to_be_visible()
         print("Real API passed", width, "founder, CM, partner, collector, independent reviewer", flush=True)
+
+        # UI-only fixtures. The disposable API has no Discord credentials or outbound delivery.
+        workspace_data = api(cm, wpath)
+        assert not workspace_data.get("sitePosts")
+        workspace_data["sitePosts"] = True
+        m.route(base + "/api" + wpath, lambda route: route.fulfill(json={"success": True, "data": workspace_data}))
+        post_api = base + "/api/discord/site-posts/" + project
+        m.route(post_api, lambda route: route.fulfill(json={"success": True, "items": [
+            {"id": campaign, "kind": "campaign", "title": "Test campaign", "state": "READY"}]}))
+        posts = []
+
+        def post_fixture(route):
+            assert route.request.url == post_api + "/campaign/" + campaign
+            if route.request.method == "POST":
+                posts.append(route.request.post_data_json)
+                route.fulfill(json={"success": True, "state": "SENT"})
+            else:
+                route.fulfill(json={"success": True, "state": "PREVIEW", "channelName": "giveaways",
+                                    "roleName": "Test role", "digest": "a" * 64, "endsAt": "2030-01-01T00:00:00Z",
+                                    "embed": {"author": {"name": "Hosted by CI"}, "title": "Test campaign",
+                                              "description": "Staging only", "fields": [
+                                                  {"name": "Type", "value": "Whitelist campaign"},
+                                                  {"name": "Spots", "value": "20 GTD"},
+                                                  {"name": "Ends", "value": "Close"},
+                                                  {"name": "Network", "value": "Solana"},
+                                                  {"name": "Requirements", "value": "Join the verified community"}]}})
+
+        m.route(post_api + "/**", post_fixture)
+        visit(m, "/collabs/workspace?projectId=" + project, "Collaboration workspace")
+        card = m.locator("#discord-post")
+        review_button = card.get_by_role("button", name="Preview Discord post")
+        review_button.click()
+        expect(card.get_by_text("@Test role")).to_be_visible()
+        expect(card.get_by_text("#giveaways")).to_be_visible()
+        card.get_by_role("button", name="Cancel").click()
+        assert not posts
+        review_button.click()
+        submit = card.get_by_role("button", name="Post to Discord")
+        expect(submit).to_be_visible()
+        assert card.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        card.screenshot(path=str(output / f"discord-preview-{width}.png"), animations="disabled")
+        submit.click()
+        expect(card.get_by_text("Posted to Discord.", exact=False)).to_be_visible()
+        expect(submit).to_have_count(0)
+        assert posts == [{"digest": "a" * 64}]
+        print("Discord UI fixture passed", width, flush=True)
         for context in (collector, reviewer, partner, cm, founder):
             context.close()
     browser.close()

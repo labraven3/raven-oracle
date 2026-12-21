@@ -212,7 +212,7 @@ export default function FastRafflePage() {
               <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-white/10 dark:bg-[#0d0c11]"><div className="text-[9px] font-black uppercase tracking-[.18em] text-violet-500">Giveaway information</div><h2 className="mt-2 text-xl font-semibold">About this giveaway</h2>{raffle.description && <p className="mt-4 text-sm leading-7 text-slate-500">{raffle.description}</p>}{raffle.prizeDescription && <p className="mt-3 text-sm leading-7 text-slate-500">{raffle.prizeDescription}</p>}</div>
             </section>
 
-            <aside className="lg:sticky lg:top-24 lg:self-start">
+            <aside id="join" className="scroll-mt-24 lg:sticky lg:top-24 lg:self-start">
               <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#0d0c11]">
                 <div className="border-b border-slate-200 p-5 dark:border-white/10"><div className="text-[9px] font-black uppercase tracking-[.18em] text-slate-400">01 · ENTRY REQUIREMENTS</div><div className="mt-2 flex items-center justify-between"><h2 className="text-xl font-semibold">Secure your spot</h2><span className="rounded-full bg-slate-100 px-2 py-1 text-[9px] font-black text-slate-500">{verifiedCount}/{required.length}</span></div></div>
                 <div className="p-4">

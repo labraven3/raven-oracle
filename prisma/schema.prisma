@@ -1016,3 +1016,22 @@ model DiscordGiveawayRequest {
 
   @@index([receivedAt])
 }
+
+// Committed before sending. A changed destination never reopens a completed post.
+model DiscordSitePost {
+  kind       String
+  sourceId   String   @db.Uuid
+  projectId  String   @db.Uuid
+  actorId    String   @db.Uuid
+  guildId    String
+  channelId  String
+  roleId     String
+  digest     String
+  state      String
+  messageId  String?  @unique
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@id([kind, sourceId])
+  @@index([projectId])
+}

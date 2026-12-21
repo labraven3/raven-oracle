@@ -51,6 +51,8 @@ jobs:
       - run: npx prisma generate --schema prisma/schema.prisma
       - run: npm run typecheck
       - run: npx prisma migrate deploy
+      - name: Check staging Discord destinations, permissions, and embeds
+        run: npx tsx --test apps/api/src/services/discord-site-post.test.ts
       - name: Discord giveaway signatures, offline replay and PostgreSQL concurrency
         run: npx tsx --test apps/api/src/services/discord-giveaway.test.ts apps/api/src/services/discord-giveaway.integration.test.ts
       - run: npx tsx --test apps/api/src/services/collabs/protected-campaign.integration.test.ts

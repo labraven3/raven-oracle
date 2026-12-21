@@ -1,3 +1,4 @@
+import { sitePostConfig } from "../discord-site-message.js";
 import type { Prisma } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
@@ -69,6 +70,7 @@ export async function readWorkspace(projectId: string, userId: string) {
     ]);
     return {
       role: member.role, pools, agreements, members, mintTarget, offer, stateCounts, sealedAllowlist,
+      sitePosts: member.role !== "AUDITOR" && Boolean(sitePostConfig()?.projects.includes(projectId)),
       collectorPreviewEnabled: member.role === "FOUNDER" && !mintTarget && !sealedAllowlist && collectorSchedulePreviewEnabled(),
     };
   });
