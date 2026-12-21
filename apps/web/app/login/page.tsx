@@ -1,9 +1,10 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import RavenLogo from "@/components/RavenLogo";
 import { API_BASE_URL } from "@/lib/api-config";
+import EmailLoginForm from "./EmailLoginForm";
 
 async function readResponse(response: Response) {
   const text = await response.text();
@@ -14,15 +15,11 @@ async function readResponse(response: Response) {
 
 function LoginForm() {
   const params = useSearchParams();
-  const next = params.get("next") || "/dashboard";
-  const [error, setError] = useState("");
+  const target = params.get("next") || "";
+  const next = /^\/(?![\/\\]|admin)/.test(target) && !/[\s\\]/.test(target) ? target : "/dashboard";
+  const [loginError, setError] = useState<string | null>(null);
+  const error = loginError ?? (params.get("status") === "error" ? params.get("message") : "");
   const [oauthLoading, setOauthLoading] = useState<"x" | "discord" | null>(null);
-
-  useEffect(() => {
-    const message = params.get("message");
-    const status = params.get("status");
-    if (status === "error" && message) setError(message);
-  }, [params]);
 
   async function oauthLogin(provider: "x" | "discord") {
     setError("");
@@ -30,7 +27,7 @@ function LoginForm() {
     localStorage.removeItem("raven_token");
     try {
       const returnTo = next.startsWith("/") && !next.startsWith("/admin") ? next : "/dashboard";
-      const response = await fetch(`${API_BASE_URL}/auth/${provider}/start?login=1&returnTo=${encodeURIComponent(returnTo)}`, { credentials: "omit", cache: "no-store" });
+      const response = await fetch(`${API_BASE_URL}/auth/${provider}/start?login=1&returnTo=${encodeURIComponent(returnTo)}`, { credentials: "include", cache: "no-store" });
       const data = await readResponse(response);
       if (!response.ok || !data.authorizationUrl) throw new Error(data.message || `${provider === "x" ? "X" : "Discord"} login is unavailable.`);
       window.location.assign(data.authorizationUrl);
@@ -50,6 +47,7 @@ function LoginForm() {
             <p className="mt-2 text-sm text-zinc-500">Raven Oracle Platform</p>
           </div>
 
+<EmailLoginForm next={next} />
           <div className="space-y-3">
             <button disabled={!!oauthLoading} onClick={() => void oauthLogin("x")} className="flex w-full items-center justify-center gap-3 rounded-lg border border-white/10 bg-black/30 px-4 py-3 font-bold text-white hover:border-white/20 disabled:opacity-50">
               <span className="text-lg">𝕏</span><span>{oauthLoading === "x" ? "Connecting…" : "Continue with X"}</span>

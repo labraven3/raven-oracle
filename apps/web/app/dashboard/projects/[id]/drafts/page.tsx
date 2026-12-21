@@ -1,4 +1,5 @@
 "use client";
+import { scheduleRequest } from "@/lib/client-state";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -19,7 +20,7 @@ export default function DraftsPage() {
   const { id } = useParams<{ id: string }>(); const router = useRouter();
   const [project,setProject]=useState<Project|null>(null),[drafts,setDrafts]=useState<Draft[]>([]),[draftId,setDraftId]=useState(""),[form,setForm]=useState(emptyDraft()),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState("");
   const load = async () => { setLoading(true); setError(""); try { const [p,d]=await Promise.all([api<{project:Project}>(`/projects/${id}/manage`),api<{drafts:Draft[]}>(`/raffle-drafts/${id}`)]); setProject(p.project); setDrafts(d.drafts??[]); } catch(e){setError(e instanceof Error?e.message:"Unable to load drafts")} finally{setLoading(false)} };
-  useEffect(()=>{void load()},[id]);
+  useEffect(() => scheduleRequest(() => load()), [id]);
   const selectDraft = (draft: Draft) => { setDraftId(draft.id); setForm({ title:draft.title||"", description:draft.description||"", prizeName:draft.prizeName||"", prizeDescription:draft.prizeDescription||"", prizeQuantity:draft.prizeQuantity||1, winnerCount:draft.winnerCount||1, maxEntriesPerUser:draft.maxEntriesPerUser||1, fairnessAlgorithmVersion:draft.fairnessAlgorithmVersion||"v1", startsAt:localDate(draft.startsAt), endsAt:localDate(draft.endsAt), tasks:draft.tasks?.length?draft.tasks:[emptyTask()] }); setMessage(""); };
   const save = async () => { if(!project) return; setBusy(true);setError("");setMessage(""); try { const payload={...form,startsAt:isoDate(form.startsAt),endsAt:isoDate(form.endsAt)}; if(draftId) await api(`/raffle-drafts/${id}/${draftId}`,{method:"PUT",body:JSON.stringify(payload)}); else { const d=await api<{draftId:string}>(`/raffle-drafts/${id}`,{method:"POST",body:JSON.stringify(payload)});setDraftId(d.draftId); } setMessage("Draft saved."); await load(); } catch(e){setError(e instanceof Error?e.message:"Unable to save draft")}finally{setBusy(false)} };
   const publish = async () => { if(!draftId)return save(); setBusy(true);setError("");setMessage(""); try { await api(`/raffle-drafts/${id}/${draftId}/publish`,{method:"POST"}); setMessage("Raffle published."); await load(); router.push(`/dashboard/projects/${id}`); } catch(e){setError(e instanceof Error?e.message:"Unable to publish raffle")}finally{setBusy(false)} };

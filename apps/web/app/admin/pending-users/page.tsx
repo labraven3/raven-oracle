@@ -1,4 +1,5 @@
 "use client";
+import { scheduleRequest } from "@/lib/client-state";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import ThemeToggle from "../../../components/ThemeToggle";
@@ -9,7 +10,7 @@ async function api<T>(path: string, options: RequestInit = {}) { const headers =
 export default function PendingUsersPage() {
   const [users, setUsers] = useState<PendingUser[]>([]); const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: 10, total: 0, totalPages: 1, hasNext: false, hasPrevious: false }); const [selectedIds, setSelectedIds] = useState<string[]>([]); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [message, setMessage] = useState("");
   const loadUsers = useCallback(async (page = pagination.page, limit = pagination.limit) => { setLoading(true); setError(""); try { const data = await api<{ success: boolean; users: PendingUser[]; pagination: Pagination }>(`/admin/pending-users?page=${page}&limit=${limit}`); setUsers(data.users); setPagination(data.pagination); setSelectedIds([]); } catch (e) { setError(e instanceof Error ? e.message : "Unable to load pending users"); } finally { setLoading(false); } }, [pagination.page, pagination.limit]);
-  useEffect(() => { void loadUsers(1, 10); }, []);
+  useEffect(() => scheduleRequest(() => loadUsers(1, 10)), []);
   const selectableUsers = useMemo(() => users.filter((user) => Object.values(user._count).every((count) => count === 0)), [users]); const allSelected = selectableUsers.length > 0 && selectableUsers.every((user) => selectedIds.includes(user.id));
   const toggleUser = (id: string) => setSelectedIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
   const toggleAll = () => setSelectedIds(allSelected ? [] : selectableUsers.map((user) => user.id));

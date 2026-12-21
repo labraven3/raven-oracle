@@ -62,56 +62,7 @@ router.post("/", requireAuth, async (req, res, next) => {
       });
     }
 
-    const parsed = createSchema.safeParse(req.body);
-
-    if (!parsed.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid social account data",
-        errors: z.treeifyError(parsed.error),
-      });
-    }
-
-    const existing = await prisma.socialAccount.findFirst({
-      where: {
-        userId: req.userId,
-        provider: parsed.data.provider,
-        providerAccountId: parsed.data.providerAccountId,
-      },
-    });
-
-    if (existing) {
-      return res.status(409).json({
-        success: false,
-        message: "Social account already connected",
-      });
-    }
-
-    const account = await prisma.socialAccount.create({
-      data: {
-        userId: req.userId,
-        provider: parsed.data.provider,
-        providerAccountId: parsed.data.providerAccountId,
-        providerUsername: parsed.data.providerUsername ?? null,
-        displayName: parsed.data.displayName ?? null,
-        avatarUrl: parsed.data.avatarUrl ?? null,
-      },
-      select: {
-        id: true,
-        provider: true,
-        providerAccountId: true,
-        providerUsername: true,
-        displayName: true,
-        avatarUrl: true,
-        isActive: true,
-        connectedAt: true,
-      },
-    });
-
-    return res.status(201).json({
-      success: true,
-      account,
-    });
+    return res.status(403).json({ success: false, message: "Social accounts must be linked through verified OAuth" });
   } catch (error) {
     next(error);
   }
@@ -151,7 +102,9 @@ router.delete("/:id", requireAuth, async (req, res, next) => {
 
     await prisma.socialAccount.update({
       where: { id: account.id },
-      data: { isActive: false },
+      data: { isActive: false, disconnectedAt: new Date(), accessTokenEncrypted: null,
+        refreshTokenEncrypted: null, tokenExpiresAt: null, grantedScopes: null,
+        oauthVerifiedAt: account.oauthVerifiedAt ?? (account.accessTokenEncrypted ? account.updatedAt : null) },
     });
 
     return res.json({

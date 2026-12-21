@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import RaffleFacts from "@/components/RaffleFacts";
 import { useParams, useRouter } from "next/navigation";
+import VerifiedGiveaway, { directEntry } from "@/components/VerifiedGiveaway";
 import RaffleCaptchaGate from "../../../components/RaffleCaptchaGate";
 import { API_BASE_URL } from "@/lib/api-config";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -20,6 +22,8 @@ type Raffle = {
   endsAt: string;
   status: string;
   winnerCount?: number;
+  chainName?: string | null;
+  replacementOpen?: boolean;
   entryRules?: unknown;
   project?: { id?: string; name?: string | null; logoUrl?: string | null; bannerUrl?: string | null } | null;
 };
@@ -67,6 +71,7 @@ export default function RafflePage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [results, setResults] = useState<Record<string, TaskResult>>({});
   const [entry, setEntry] = useState<EntryDetails | null>(null);
+  const autoJoin = useRef(false);
   const [user, setUser] = useState<User | null>(null);
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [walletId, setWalletId] = useState("");
@@ -125,7 +130,7 @@ export default function RafflePage() {
   const captchaRequired = hasCaptcha(raffle?.entryRules);
   const confirmed = entry?.status === "ELIGIBLE" && Boolean(entry.walletAddressSnapshot);
   const type = raffleType(raffle?.entryRules);
-  const requireLogin = () => router.push(`/login?next=${encodeURIComponent(`/raffles/${id}`)}`);
+  const requireLogin = () => router.push(`/login?next=${encodeURIComponent(`/raffles/${id}?join=1`)}`);
 
   const refreshVerification = useCallback(async () => {
     if (!user || !entry) return;
@@ -150,7 +155,7 @@ export default function RafflePage() {
     try {
       const data = await api<{ entry: EntryDetails }>(`/raffles/${id}/entries`, { method: "POST", body: JSON.stringify({}) });
       setEntry(data.entry);
-      setMessage("Entry started. Open every task below; each one verifies in about 2 seconds.");
+      setMessage("Entry started. Open every task below; then verify each task.");
       return data.entry;
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to start raffle entry");
@@ -159,6 +164,14 @@ export default function RafflePage() {
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (directEntry(raffle?.entryRules) || autoJoin.current || loading || !user || !raffle || entry) return;
+    if (new URLSearchParams(window.location.search).get("join") !== "1") return;
+    autoJoin.current = true;
+    void startEntry();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, raffle, entry, loading]);
 
   const verifyTask = async (task: Task) => {
     if (!user) return requireLogin();
@@ -219,6 +232,8 @@ export default function RafflePage() {
     }
   };
 
+  if (raffle && raffle.id === id && directEntry(raffle.entryRules))
+    return <VerifiedGiveaway key={id} raffle={raffle} tasks={tasks} fcfs={entryRules(raffle.entryRules).raffleType === "FCFS"} />;
   if (loading) return <main className={`min-h-screen ${page}`}><div className={`mx-auto max-w-6xl px-5 py-16 ${muted}`}>Loading raffle…</div></main>;
   if (!raffle) return <main className={`min-h-screen ${page}`}><div className={`mx-auto max-w-2xl px-5 py-20 text-center ${muted}`}>{message || "Raffle not found"}</div></main>;
 
@@ -241,18 +256,14 @@ export default function RafflePage() {
                 <div className="p-6 sm:p-8">
                   <div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><div className={`text-[9px] font-black tracking-[.2em] ${faint}`}>{raffle.project?.name ?? "Raven Oracle"}</div><h1 className="mt-2 break-words text-3xl font-semibold tracking-tight sm:text-5xl">{raffle.title}</h1></div>{raffle.project?.id && <Link href={`/projects/${raffle.project.id}`} className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-bold ${soft}`}>View Project →</Link>}</div>
                   <p className={`mt-4 max-w-3xl text-sm leading-7 ${muted}`}>{raffle.description || "Complete the community tasks to enter this giveaway."}</p>
-                  <div className="mt-7 grid gap-3 sm:grid-cols-4">
-                    <div className={`rounded-2xl border p-4 ${soft}`}><span className={`text-[8px] font-black tracking-[.16em] ${faint}`}>PRIZE</span><b className="mt-2 block break-words text-lg">{raffle.prizeName}</b></div>
-                    <div className={`rounded-2xl border p-4 ${soft}`}><span className={`text-[8px] font-black tracking-[.16em] ${faint}`}>WL SPOTS</span><b className="mt-2 block text-lg">{raffle.prizeQuantity}</b></div>
-                    <div className={`rounded-2xl border p-4 ${soft}`}><span className={`text-[8px] font-black tracking-[.16em] ${faint}`}>{type === "FCFS" ? "FORMAT" : "WINNERS"}</span><b className="mt-2 block text-lg">{type === "FCFS" ? "First eligible" : raffle.winnerCount ?? 1}</b></div>
-                    <div className={`rounded-2xl border p-4 ${soft}`}><span className={`text-[8px] font-black tracking-[.16em] ${faint}`}>ENDS IN</span><b className="mt-2 block text-lg">{countdown(raffle.endsAt)}</b></div>
-                  </div>
+                  <p className="mt-5 text-base font-semibold">{raffle.prizeName} × {raffle.prizeQuantity}</p>
+                  <div className="mt-4"><RaffleFacts raffle={raffle} fcfs={type === "FCFS"} /></div>
                 </div>
               </article>
 
               <section className={`mt-6 rounded-3xl border p-6 shadow-sm sm:p-7 ${card}`}>
                 <div className="flex flex-wrap items-end justify-between gap-4"><div><div className={`text-[9px] font-black tracking-[.2em] ${faint}`}>01 · COMMUNITY TASKS</div><h2 className="mt-2 text-2xl font-semibold">Complete the requirements</h2></div><span className={`text-xs font-semibold ${muted}`}>{verifiedRequired}/{required.length} required</span></div>
-                {!entry && canEnter && <div className={`mt-5 rounded-2xl border p-4 ${soft}`}><b className="text-sm">Ready to enter?</b><p className={`mt-1 text-xs ${muted}`}>Start your entry, then open each task. Every task verifies automatically after about 2 seconds.</p><button onClick={() => void startEntry()} disabled={busy} className="mt-3 rounded-xl bg-violet-600 px-5 py-3 text-xs font-black text-white shadow-lg shadow-violet-500/20 disabled:opacity-50">{busy ? "Starting…" : "Enter Giveaway"}</button></div>}
+                {!entry && canEnter && <div className={`mt-5 rounded-2xl border p-4 ${soft}`}><b className="text-sm">Ready to enter?</b><p className={`mt-1 text-xs ${muted}`}>Start your entry, then open each task. Verify each task with its button.</p><button onClick={() => void startEntry()} disabled={busy} className="mt-3 rounded-xl bg-violet-600 px-5 py-3 text-xs font-black text-white shadow-lg shadow-violet-500/20 disabled:opacity-50">{busy ? "Starting…" : "Enter Giveaway"}</button></div>}
                 {message && <div className={`mt-5 rounded-2xl border p-4 text-xs ${dark ? "border-white/10 bg-white/[.03] text-zinc-300" : "border-violet-200 bg-violet-50 text-violet-900"}`}>{message}</div>}
                 <div className="mt-6 space-y-3">
                   {tasks.map((task) => { const result = results[task.id]; return <div key={task.id} className={`rounded-2xl border p-4 transition ${result?.verified ? "border-emerald-500/30 bg-emerald-500/5" : soft}`}><div className="flex items-center gap-4"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-violet-500/10 text-lg text-violet-500">{taskIcon(task.type)}</span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><b className="text-sm">{taskLabel(task.type)}</b>{task.isRequired && <span className="rounded-full bg-violet-500/10 px-2 py-1 text-[7px] font-black tracking-[.12em] text-violet-600 dark:text-violet-300">REQUIRED</span>}</div><p className={`mt-1 break-all text-xs ${muted}`}>{task.type === "X_FOLLOW" ? `@${task.target.replace(/^@/, "")}` : task.target}</p>{result?.reason && !result.verified && <p className="mt-2 text-[10px] text-red-500">{result.reason}</p>}</div><div className="shrink-0">{result?.verified ? <span className="text-xs font-bold text-emerald-500">✓ Verified</span> : <button onClick={() => void verifyTask(task)} disabled={busy || !entry} className={`rounded-lg border px-3 py-2 text-[9px] font-black ${dark ? "border-violet-400/30 text-violet-300" : "border-violet-300 text-violet-700"} disabled:opacity-40`}>{task.targetUrl ? "Open task" : "Verify"}</button>}</div></div></div>; })}

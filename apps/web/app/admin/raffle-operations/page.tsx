@@ -1,4 +1,5 @@
 "use client";
+import { scheduleRequest } from "@/lib/client-state";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -47,7 +48,7 @@ export default function AdminRaffleOperationsPage() {
     finally{setLoading(false);}
   },[status,type]);
 
-  useEffect(()=>{void load();},[load]);
+  useEffect(() => scheduleRequest(() => load()), [load]);
 
   const act=async(id:string, action:"evaluate"|"draw")=>{
     setBusy(id);setError("");setMessage("");

@@ -1,3 +1,4 @@
+import { sitePostConfig } from "../services/discord-site-message.js";
 import { Router } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth.js";
@@ -97,7 +98,7 @@ router.get("/:projectId", async (req, res, next) => {
     const projectId = getId(req, res); if (!projectId) return;
     const owner = await ownedProject(projectId, req.userId); if (owner.error) return res.status(owner.error[0]).json({ success: false, message: owner.error[1] });
     const drafts = await prisma.raffle.findMany({ where: { projectId, createdByUserId: req.userId, status: "DRAFT", cancelledAt: null }, orderBy: { updatedAt: "desc" }, take: 50, select: { id: true, title: true, prizeName: true, updatedAt: true, createdAt: true, entryRules: true, winnerCount: true, prizeQuantity: true } });
-    return res.json({ success: true, drafts: drafts.map((draft) => ({ id: draft.id, title: draft.title === "Untitled Draft" ? "" : draft.title, prizeName: draft.prizeName === "TBD" ? "" : draft.prizeName, updatedAt: draft.updatedAt, createdAt: draft.createdAt, winnerCount: draft.winnerCount, prizeQuantity: draft.prizeQuantity, ...draftData(draft) })) });
+    return res.json({ success: true, staging: env.RAVEN_STAGING_MODE === "true", sitePosts: sitePostConfig()?.projects.includes(projectId) ?? false, drafts: drafts.map((draft) => ({ id: draft.id, title: draft.title === "Untitled Draft" ? "" : draft.title, prizeName: draft.prizeName === "TBD" ? "" : draft.prizeName, updatedAt: draft.updatedAt, createdAt: draft.createdAt, winnerCount: draft.winnerCount, prizeQuantity: draft.prizeQuantity, ...draftData(draft) })) });
   } catch (error) { next(error); }
 });
 
@@ -161,7 +162,7 @@ router.post("/:projectId/:draftId/publish", async (req, res, next) => {
     if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt <= startsAt || endsAt <= now) return res.status(400).json({ success: false, message: "Invalid raffle dates" });
     if (data.winnerCount > data.prizeQuantity) return res.status(400).json({ success: false, message: "Winner count cannot exceed WL spots" });
     const normalizedTasks = data.tasks.map(normalizeTask);
-    const promotion = data.discordPromotion as DiscordPromotionConfig;
+    const promotion: DiscordPromotionConfig = env.RAVEN_STAGING_MODE === "true" ? { enabled: false } : data.discordPromotion;
     const raffle = await prisma.$transaction(async (tx) => {
       const updated = await tx.raffle.update({ where: { id: existing.id }, data: { title: data.title, description: data.description || null, prizeName: data.prizeName, prizeDescription: null, prizeQuantity: data.winnerCount, startsAt, endsAt, status: startsAt > now ? "SCHEDULED" : "ACTIVE", maxEntriesPerUser: 1, winnerCount: data.winnerCount, fairnessAlgorithmVersion: null, entryRules: { raffleType: data.raffleType, tasks: normalizedTasks, walletRequired: true, socialRequired: true, discordPromotion: promotion } } });
       if (normalizedTasks.length) await tx.raffleTask.createMany({ data: normalizedTasks.map((task, index) => ({ raffleId: updated.id, type: task.type, title: task.title, description: null, target: task.target, targetUrl: task.targetUrl || null, isRequired: task.isRequired, sortOrder: index })) });
@@ -186,7 +187,7 @@ router.post("/:projectId/:draftId/publish", async (req, res, next) => {
       }
     }
 
-    return res.json({ success: true, raffleId: raffle.id, discordPosted, discordWarning });
+    return res.json({ success: true, raffleId: raffle.id, discordPosted, discordWarning, sitePosts: sitePostConfig()?.projects.includes(projectId) ?? false });
   } catch (error) { next(error); }
 });
 

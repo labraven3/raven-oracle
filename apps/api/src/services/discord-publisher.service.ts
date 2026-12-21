@@ -30,6 +30,7 @@ function botHeaders() {
 }
 
 function assertDiscordBotConfigured() {
+  if (env.RAVEN_STAGING_MODE === "true") throw new Error("Use the staging site post service");
   if (!env.DISCORD_BOT_TOKEN) throw new Error("DISCORD_BOT_TOKEN is not configured");
 }
 

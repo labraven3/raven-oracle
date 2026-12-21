@@ -1,3 +1,5 @@
+import { verifiedGiveaway } from "../services/discord-join-policy.js";
+import { getProjectChains } from "../services/chain-config.service.js";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { prisma } from "../lib/prisma.js";
 import { drawRaffle, maybeAutoDrawFcfs } from "../services/raffle-draw.service.js";
@@ -67,7 +69,8 @@ router.get("/:id", asyncRoute(async (req, res) => {
     raffle.status = "CLOSED";
   }
 
-  if (isFcfs && raffle.status === "CLOSED") {
+  let replacementOpen = false;
+  if (isFcfs && !verifiedGiveaway(raffle.entryRules) && raffle.status === "CLOSED") {
     const [eligibleCount, pendingCount] = await Promise.all([
       prisma.raffleEntry.count({ where: { raffleId, status: "ELIGIBLE", walletAddressId: { not: null }, walletAddressSnapshot: { not: null } } }),
       prisma.raffleEntry.count({ where: { raffleId, status: "PENDING" } }),
@@ -78,12 +81,14 @@ router.get("/:id", asyncRoute(async (req, res) => {
       // are actually eligible. Do not persist a fake deadline; only expose a
       // temporary active state to the entry UI while the replacement window is open.
       raffle.status = "ACTIVE";
+      replacementOpen = true;
       raffle.endsAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
     }
   }
 
   res.setHeader("Cache-Control", "private, max-age=5, stale-while-revalidate=15");
-  res.json({ success: true, raffle });
+  const chains = raffle.projectId ? await getProjectChains([raffle.projectId]) : [];
+  res.json({ success: true, raffle: { ...raffle, replacementOpen, chainName: chains[0]?.chainName ?? null } });
 }));
 
 router.post("/:id/cancel", requireAuth, asyncRoute(async (req, res) => { if (!req.userId) { res.status(401).json({ success: false, message: "Authentication required" }); return; } const raffleId = getRaffleId(req, res); if (!raffleId) return; const raffle = await prisma.raffle.findUnique({ where: { id: raffleId } }); if (!raffle) { res.status(404).json({ success: false, message: "Raffle not found" }); return; } if (raffle.createdByUserId !== req.userId) { res.status(403).json({ success: false, message: "Only the raffle creator can cancel this raffle" }); return; } if (raffle.cancelledAt) { res.status(400).json({ success: false, message: "Raffle is already cancelled" }); return; } if (["COMPLETED", "DRAWING"].includes(raffle.status)) { res.status(400).json({ success: false, message: "This raffle can no longer be cancelled" }); return; } const cancelled = await prisma.raffle.update({ where: { id: raffle.id }, data: { cancelledAt: new Date(), status: "CANCELLED" } }); res.json({ success: true, raffle: cancelled }); }));

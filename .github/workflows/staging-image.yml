@@ -1,7 +1,7 @@
 name: Staging immutable image
 on:
   push:
-    branches: [feat/raven-collabs-premium-foundation]
+    branches: [feat/raven-collabs-premium-foundation, feat/collector-eligibility-foundation]
 permissions:
   contents: read
 concurrency:

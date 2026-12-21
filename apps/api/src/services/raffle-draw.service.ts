@@ -1,3 +1,4 @@
+import { verifiedGiveaway } from "./discord-join-policy.js";
 import crypto from "node:crypto";
 import { createHash } from "node:crypto";
 import { prisma } from "../lib/prisma.js";
@@ -64,12 +65,13 @@ export async function drawRaffle(
       const pendingCount = await tx.raffleEntry.count({ where: { raffleId, status: "PENDING" } });
       if (pendingCount > 0) throw new Error(`Raffle has ${pendingCount} unevaluated entr${pendingCount === 1 ? "y" : "ies"}; evaluate entries before drawing`);
 
+      const social = verifiedGiveaway(raffle.entryRules);
       const eligibleEntries = await tx.raffleEntry.findMany({
-        where: { raffleId, status: "ELIGIBLE", walletAddressId: { not: null }, walletAddressSnapshot: { not: null } },
+        where: { raffleId, status: "ELIGIBLE", ...(verifiedGiveaway(raffle.entryRules) ? { socialVerifiedAtEntry: true } : { walletAddressId: { not: null }, walletAddressSnapshot: { not: null } }) },
         orderBy: [{ enteredAt: "asc" }, { id: "asc" }],
         select: { id: true, userId: true, walletAddressSnapshot: true, enteredAt: true },
       });
-      if (eligibleEntries.length === 0) throw new Error("No eligible entries with payout wallets available");
+      if (eligibleEntries.length === 0) throw new Error("No eligible entries available");
 
       const entryRules = raffle.entryRules && typeof raffle.entryRules === "object" && !Array.isArray(raffle.entryRules)
         ? (raffle.entryRules as Record<string, unknown>)
@@ -86,7 +88,7 @@ export async function drawRaffle(
       for (let rank = 1; rank <= winnerCount; rank += 1) {
         const index = raffleType === "FCFS" ? 0 : seededRandomIndex(randomness, remaining.length, rank);
         const selected = remaining.splice(index, 1)[0];
-        if (!selected?.entry.walletAddressSnapshot) throw new Error("Winner selection failed: payout wallet missing");
+        if (!selected || (!social && !selected.entry.walletAddressSnapshot)) throw new Error("Winner selection failed: payout wallet missing");
         selectedIndexes.push(selected.originalIndex);
         await tx.raffleWinner.create({
           data: {
@@ -130,7 +132,7 @@ export async function maybeAutoDrawFcfs(raffleId: string, _triggeringUserId?: st
   if (rules.raffleType !== "FCFS") return null;
 
   const [eligibleCount, pendingCount] = await Promise.all([
-    prisma.raffleEntry.count({ where: { raffleId, status: "ELIGIBLE", walletAddressId: { not: null }, walletAddressSnapshot: { not: null } } }),
+    prisma.raffleEntry.count({ where: { raffleId, status: "ELIGIBLE", ...(verifiedGiveaway(raffle.entryRules) ? { socialVerifiedAtEntry: true } : { walletAddressId: { not: null }, walletAddressSnapshot: { not: null } }) } }),
     prisma.raffleEntry.count({ where: { raffleId, status: "PENDING" } }),
   ]);
   if (pendingCount > 0 || eligibleCount < raffle.winnerCount) return null;

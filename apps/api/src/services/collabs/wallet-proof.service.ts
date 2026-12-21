@@ -2,22 +2,25 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
-import { CollabError, lockProject, activeUser, lockCommunity, ensureIndependentPartner } from "./workspace.service.js";
+import { requireCollectorPreview, CollabError, lockProject, activeUser, lockCommunity, ensureIndependentPartner } from "./workspace.service.js";
 import { campaignIsOpen, participantAllowed } from "./protected-policy.js";
 import { collabTermsHash } from "./partner-policy.js";
+import { assertScheduledPolicy } from "./collector-schedule-policy.js";
 import { normalizeProofAddress, verifyBoundWalletProof, walletChallengeMessage } from "./wallet-proof-policy.js";
 type Tx=Prisma.TransactionClient;
 function fail(status:number,code:string):never {throw new CollabError(status,code);}
 async function context(tx:Tx,campaignId:string,userId:string,projectId:string) {
   await lockProject(tx,projectId);
   await activeUser(tx,userId);
-  const entry=await tx.protectedCollabEntry.findUnique({where:{campaignId_userId:{campaignId,userId}},include:{campaign:{include:{agreement:{include:{acceptance:true}}}},walletProof:true}});
+  const entry=await tx.protectedCollabEntry.findUnique({where:{campaignId_userId:{campaignId,userId}},include:{campaign:{include:{agreement:{include:{acceptance:true}},collectorEligibilityPolicy:true}},walletProof:true}});
   if(!entry)fail(403,"REGISTER_FIRST");
   const c=entry.campaign, a=c.agreement;
+  requireCollectorPreview(a);
   if(a.projectId!==projectId||!a.communityId||a.state!=="RESERVED"||c.status!=="OPEN"||!campaignIsOpen(c.opensAt,c.closesAt,new Date()))fail(409,"CAMPAIGN_NOT_OPEN");
   const community=await lockCommunity(tx,a.communityId);
   await ensureIndependentPartner(tx,projectId,a.proposedById,community.representativeId);
   if(c.termsHash!==collabTermsHash(a)||a.acceptance?.termsHash!==c.termsHash||a.acceptance?.acceptedById!==community.representativeId)fail(409,"INVALID_CAMPAIGN_TERMS");
+  try { assertScheduledPolicy(c); } catch { fail(409,"INVALID_SCHEDULED_COLLECTOR_POLICY"); }
   const role=await tx.collabInsider.findUnique({where:{projectId_userId:{projectId,userId}}});
   if(!participantAllowed(userId,a.proposedById,community.representativeId,Boolean(role)))fail(403,"PROJECT_OR_PARTNER_INELIGIBLE");
   const social=await tx.socialAccount.findMany({where:{userId,provider:"DISCORD",isActive:true,disconnectedAt:null},select:{providerAccountId:true},take:2});

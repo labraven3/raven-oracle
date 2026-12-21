@@ -1,5 +1,8 @@
+import discordJoin from "../routes/discord-join.js";
+import discordSitePosts from "../routes/discord-site-posts.js";
+import { discordInteractions } from "../routes/discord-interactions.js";
 import express from "express";
-import { securityMiddleware } from "../middleware/security.js";
+import { authRateLimit, securityMiddleware } from "../middleware/security.js";
 import { raffleMutationGuard } from "../middleware/raffle-mutation-guard.js";
 import { raffleEntrySocialGuard } from "../middleware/raffle-entry-social-guard.js";
 import { projectCatalogGuard } from "../middleware/project-catalog-guard.js";
@@ -55,16 +58,20 @@ export function createApp() {
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.use(securityMiddleware);
+  // Verify the original Discord bytes before express.json consumes them.
+  app.use("/api/discord/interactions", discordInteractions());
   app.use(express.json({ limit: "1mb" }));
   app.use("/api/health", healthRouter);
+  app.use("/api/discord/raffle-join", authRateLimit, discordJoin);
+  app.use("/api/discord/site-posts", discordSitePosts);
   app.use("/api/users", usersRouter);
   app.use("/api/auth", authRouter);
   app.use("/api/auth/admin", adminAuthRouter);
   app.use("/api/auth/google", googleOAuthRouter);
   app.use("/api/profile", profileRouter);
   app.use("/api/social-accounts", socialAccountsRouter);
-  app.use("/api/auth/x", xAuthRouter);
-  app.use("/api/auth/discord", discordAuthRouter);
+  app.use("/api/auth/x", authRateLimit, xAuthRouter);
+  app.use("/api/auth/discord", authRateLimit, discordAuthRouter);
   app.use("/api/auth/telegram", telegramAuthRouter);
   app.use("/api/wallets", walletsRouter);
   app.use("/api/home", homeRouter);

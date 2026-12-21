@@ -84,9 +84,6 @@ enum RiskLevel {
 enum RaffleWinnerStatus {
   SELECTED
   NOTIFIED
-  CLAIMED
-  EXPIRED
-  REPLACED
   DISQUALIFIED
 }
 enum NotificationStatus {
@@ -179,6 +176,7 @@ enum AuthAuditEvent {
 }
 
 model User {
+  emailOtpRequest EmailOtpRequest?
   id String @id @default(uuid()) @db.Uuid
   email String? @unique
   passwordHash String?
@@ -215,6 +213,7 @@ model User {
   verifiedCollabCommunities CollabCommunity[] @relation("CollabRepresentative")
   collabAcceptances CollabAcceptance[]
   protectedCollabEntries ProtectedCollabEntry[]
+  collectorAppealsReviewed CollectorAppeal[]
   @@index([status])
   @@index([createdAt])
 }
@@ -229,6 +228,8 @@ model SocialAccount {
   accessTokenEncrypted String?
   refreshTokenEncrypted String?
   tokenExpiresAt DateTime?
+  grantedScopes String?
+  oauthVerifiedAt DateTime?
   isActive Boolean @default(true)
   connectedAt DateTime @default(now())
   disconnectedAt DateTime?
@@ -418,23 +419,17 @@ model RaffleWinner {
   raffleId String @db.Uuid
   entryId String @db.Uuid
   userId String @db.Uuid
-  walletAddressSnapshot String
+  walletAddressSnapshot String?
   selectionRank Int
   status RaffleWinnerStatus @default(SELECTED)
   selectedAt DateTime @default(now())
   notifiedAt DateTime?
   notificationStatus NotificationStatus @default(PENDING)
-  claimedAt DateTime?
-  claimReference String?
-  replacedByWinnerId String? @db.Uuid
-  replacementReason String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   raffle Raffle @relation(fields: [raffleId], references: [id], onDelete: Cascade)
   entry RaffleEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
-  replacedByWinner RaffleWinner? @relation("WinnerReplacement", fields: [replacedByWinnerId], references: [id])
-  replacements RaffleWinner[] @relation("WinnerReplacement")
   @@unique([raffleId, selectionRank])
   @@unique([raffleId, entryId])
   @@index([raffleId])
@@ -650,6 +645,7 @@ model CollabAgreement {
   community CollabCommunity? @relation(fields: [communityId], references: [id], onDelete: Restrict)
   acceptance CollabAcceptance?
   campaignPolicy String?
+  collectorTerms Json?
   mintChain String?
   mintAddress String?
   campaign ProtectedCollabCampaign?
@@ -718,6 +714,7 @@ model ProtectedCollabCampaign {
   createdAt DateTime @default(now())
   agreement CollabAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
   entries ProtectedCollabEntry[]
+  collectorEligibilityPolicy CollectorEligibilityPolicy?
   drawSnapshot ProtectedDrawSnapshot?
   drawEvidence ProtectedDrawEvidence?
   settlement ProtectedCollabSettlement?
@@ -734,6 +731,8 @@ model ProtectedCollabEntry {
   createdAt DateTime @default(now())
   campaign ProtectedCollabCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  collectorAssessments CollectorAssessment[]
+  collectorAppeal CollectorAppeal?
   walletChallenges ProtectedWalletChallenge[]
   walletProof ProtectedWalletProof?
   award ProtectedCollabAward?
@@ -774,6 +773,7 @@ model ProtectedDrawSnapshot {
   receiptHash String
   candidateCount Int
   candidates Json
+  collectorCommitment Json?
   gtd Int
   fcfs Int
   beaconChainHash String
@@ -888,4 +888,159 @@ model ProtectedCampaignRecovery {
 model CollabAiDraftQuota {
   day String @id
   count Int @default(0)
+}
+
+enum CollectorAllocationMode {
+  DIRECT_COLLECTOR
+  PROTECTED_COMMUNITY
+  HYBRID
+}
+
+model CollectorEligibilityPolicy {
+  id String @id @default(uuid()) @db.Uuid
+  campaignId String @unique @db.Uuid
+  enabled Boolean @default(false)
+  allocationMode CollectorAllocationMode @default(PROTECTED_COMMUNITY)
+  policyVersion String
+  policy Json
+  policyHash String
+  lockedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  campaign ProtectedCollabCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@index([enabled, lockedAt])
+}
+
+enum CollectorDecisionStatus {
+  ELIGIBLE
+  PENDING_REVIEW
+  INELIGIBLE
+}
+
+model CollectorAssessment {
+  id String @id @default(uuid()) @db.Uuid
+  entryId String @db.Uuid
+  campaignId String @db.Uuid
+  policyVersion String
+  policyHash String
+  status CollectorDecisionStatus
+  reasons Json
+  evidence Json
+  observedAt DateTime
+  expiresAt DateTime
+  entry ProtectedCollabEntry @relation(fields: [entryId, campaignId], references: [id, campaignId], onDelete: Restrict)
+  initialAppeal CollectorAppeal? @relation("CollectorAppealInitial")
+  resolvedAppeal CollectorAppeal? @relation("CollectorAppealResolution")
+  @@index([entryId, observedAt])
+}
+
+model CollectorAppeal {
+  entryId String @id @db.Uuid
+  campaignId String @db.Uuid
+  initialAssessmentId String @unique @db.Uuid
+  reason String
+  createdAt DateTime @default(now())
+  resolutionAssessmentId String? @unique @db.Uuid
+  reviewedById String? @db.Uuid
+  reviewReason String?
+  resolvedAt DateTime?
+  entry ProtectedCollabEntry @relation(fields: [entryId, campaignId], references: [id, campaignId], onDelete: Restrict)
+  initialAssessment CollectorAssessment @relation("CollectorAppealInitial", fields: [initialAssessmentId], references: [id], onDelete: Restrict)
+  resolutionAssessment CollectorAssessment? @relation("CollectorAppealResolution", fields: [resolutionAssessmentId], references: [id], onDelete: Restrict)
+  reviewedBy User? @relation(fields: [reviewedById], references: [id], onDelete: Restrict)
+  @@unique([entryId, campaignId])
+  @@index([campaignId, resolvedAt, createdAt])
+}
+
+// Standalone Discord pilot. No relations to wallet, user, collab or allocation tables.
+model DiscordGiveaway {
+  id             String   @id // Discord create interaction ID
+  applicationId  String
+  guildId        String
+  channelId      String
+  hostId         String
+  prize          String
+  winners        Int
+  requiredRoleId String?
+  minDays        Int
+  createdAt      DateTime
+  endsAt         DateTime
+  seed           String
+  commitment     String
+  endedAt        DateTime?
+  endedBy        String?
+  snapshotHash   String?
+  entries        DiscordGiveawayEntry[]
+  rerolls        DiscordGiveawayReroll[]
+
+  @@index([guildId, channelId, endsAt])
+}
+
+model DiscordGiveawayEntry {
+  giveawayId String
+  userId     String
+  ticket     String
+  enteredAt  DateTime
+  giveaway   DiscordGiveaway @relation(fields: [giveawayId], references: [id], onDelete: Restrict)
+
+  @@id([giveawayId, userId])
+  @@unique([giveawayId, ticket])
+}
+
+model DiscordGiveawayReroll {
+  giveawayId String
+  ordinal    Int
+  priorId    String
+  nextId     String
+  actorId    String
+  reason     String
+  createdAt  DateTime
+  giveaway   DiscordGiveaway @relation(fields: [giveawayId], references: [id], onDelete: Restrict)
+
+  @@id([giveawayId, ordinal])
+  @@unique([giveawayId, priorId])
+  @@unique([giveawayId, nextId])
+}
+
+// Deduplication within the signature acceptance window. Never store interaction tokens.
+model DiscordGiveawayRequest {
+  id         String   @id
+  receivedAt DateTime @default(now())
+
+  @@index([receivedAt])
+}
+
+// Committed before sending. A changed destination never reopens a completed post.
+model DiscordSitePost {
+  kind       String
+  sourceId   String   @db.Uuid
+  projectId  String   @db.Uuid
+  actorId    String   @db.Uuid
+  guildId    String
+  channelId  String
+  roleId     String
+  digest     String
+  state      String
+  messageId  String?  @unique
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@id([kind, sourceId])
+  @@index([projectId])
+}
+
+model SessionRevocation {
+  digest String @id @db.Char(64)
+  expiresAt DateTime
+  @@index([expiresAt])
+}
+
+model EmailOtpRequest {
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  userId String @id @db.Uuid
+  digest String @db.Char(64)
+  expiresAt DateTime
+  attempts Int @default(0)
+  @@index([expiresAt])
 }

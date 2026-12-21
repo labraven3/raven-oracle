@@ -1,8 +1,11 @@
 "use client";
+import { useClock } from "@/lib/client-state";
+import { scheduleRequest } from "@/lib/client-state";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import VerifiedGiveaway, { directEntry } from "@/components/VerifiedGiveaway";
 import RaffleCaptchaGate from "../../../components/RaffleCaptchaGate";
 import { API_BASE_URL } from "@/lib/api-config";
 
@@ -36,18 +39,19 @@ export default function RaffleEntryPage() {
   const [raffle,setRaffle]=useState<Raffle|null>(null),[tasks,setTasks]=useState<Task[]>([]),[results,setResults]=useState<Record<string,TaskResult>>({}),[entry,setEntry]=useState<Entry|null>(null),[user,setUser]=useState<User|null>(null),[socials,setSocials]=useState<Social[]>([]),[wallets,setWallets]=useState<Wallet[]>([]),[walletId,setWalletId]=useState(""),[address,setAddress]=useState(""),[chain,setChain]=useState<"EVM"|"SOLANA">("EVM"),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[pending,setPending]=useState<string|null>(null),[checking,setChecking]=useState<string|null>(null);
   const pendingRef=useRef<string|null>(null);
 
-  const load=useCallback(async()=>{try{const [r,t]=await Promise.all([api<{raffle:Raffle}>(`/raffles/${id}`),api<{tasks:Task[]}>(`/raffles/${id}/tasks`)]);setRaffle(r.raffle);setTasks(t.tasks??[]);try{const e=await api<{entry:Entry}>(`/raffles/${id}/entries/me`);setEntry(e.entry);}catch{setEntry(null);}try{const me=await api<{user:User}>(`/auth/me`);setUser(me.user);const [s,w]=await Promise.all([api<{accounts:Social[]}>("/social-accounts/"),api<{wallets:Wallet[]}>("/wallets/")]);setSocials(s.accounts??[]);const active=(w.wallets??[]).filter(x=>x.status!=="ARCHIVED"&&x.status!=="DELETED");setWallets(active);setWalletId(active[0]?.id??"");}catch{setUser(null);setSocials([]);setWallets([]);}}catch(e){setMessage(e instanceof Error?e.message:"Unable to load raffle");}finally{setLoading(false);}},[id]);
-  useEffect(()=>{void load();},[load]);
-  useEffect(()=>{const p=sessionStorage.getItem("raven_pending_task");if(p)setPending(p);},[]); useEffect(()=>{pendingRef.current=pending;},[pending]);
+  const load=useCallback(async()=>{try{const [r,t]=await Promise.all([api<{raffle:Raffle}>(`/raffles/${id}`),api<{tasks:Task[]}>(`/raffles/${id}/tasks`)]);setRaffle(r.raffle);setTasks(t.tasks??[]);setPending(sessionStorage.getItem("raven_pending_task"));try{const e=await api<{entry:Entry}>(`/raffles/${id}/entries/me`);setEntry(e.entry);}catch{setEntry(null);}try{const me=await api<{user:User}>(`/auth/me`);setUser(me.user);const [s,w]=await Promise.all([api<{accounts:Social[]}>("/social-accounts/"),api<{wallets:Wallet[]}>("/wallets/")]);setSocials(s.accounts??[]);const active=(w.wallets??[]).filter(x=>x.status!=="ARCHIVED"&&x.status!=="DELETED");setWallets(active);setWalletId(active[0]?.id??"");}catch{setUser(null);setSocials([]);setWallets([]);}}catch(e){setMessage(e instanceof Error?e.message:"Unable to load raffle");}finally{setLoading(false);}},[id]);
+  useEffect(() => scheduleRequest(() => load()), [load]);
+  useEffect(()=>{pendingRef.current=pending;},[pending]);
 
   const required=useMemo(()=>tasks.filter(t=>t.isRequired),[tasks]);
   const walletSubmitted=Boolean(entry?.walletAddressSnapshot);
   const verified=required.filter(t=>results[t.id]?.verified).length;
   const allVerified=walletSubmitted||required.length===0||verified===required.length;
-  const active=raffle?.status==="ACTIVE"&&Date.now()>=new Date(raffle.startsAt).getTime()&&Date.now()<=new Date(raffle.endsAt).getTime();
+  const now=useClock();
+  const active=raffle?.status==="ACTIVE"&&now>=new Date(raffle.startsAt).getTime()&&now<=new Date(raffle.endsAt).getTime();
   const walletRequired=rules(raffle?.entryRules).walletRequired!==false;
   const login=()=>router.push(`/login?next=${encodeURIComponent(`/raffles/${id}`)}`);
-  const connectX=async(task?:Task)=>{if(!user)return login();if(task){sessionStorage.setItem("raven_pending_task",task.id);setPending(task.id);}try{const d=await api<{authorizationUrl:string}>(`/auth/x/start?returnTo=${encodeURIComponent(`/raffle-entry/${id}`)}`);window.location.href=d.authorizationUrl;}catch(e){setMessage(e instanceof Error?e.message:"Unable to connect X");}};
+  const connectX=async(task?:Task)=>{if(!user)return login();if(task){sessionStorage.setItem("raven_pending_task",task.id);setPending(task.id);}try{const d=await api<{authorizationUrl:string}>(`/auth/x/start?returnTo=${encodeURIComponent(`/raffle-entry/${id}`)}`);window.location.assign(d.authorizationUrl);}catch(e){setMessage(e instanceof Error?e.message:"Unable to connect X");}};
   const start=async()=>{if(!user)return login();if(!active){setMessage(raffle?.status==="SCHEDULED"?`Starts in ${left(raffle.startsAt)}`:"Entry is closed");return;}setBusy(true);try{const d=await api<{entry:Entry}>(`/raffles/${id}/entries`,{method:"POST",body:JSON.stringify({})});setEntry(d.entry);setMessage("Entry started. Complete the tasks below.");}catch(e){setMessage(e instanceof Error?e.message:"Unable to enter raffle");}finally{setBusy(false);}};
   const verify=useCallback(async(task:Task,silent=false)=>{if(!user||!entry||walletSubmitted)return false;setChecking(task.id);try{const d=await api<{verified?:boolean;reason?:string;manual?:boolean}>(`/raffles/${id}/tasks/${task.id}/verify`,{method:"POST"});const ok=d.verified===true;setResults(c=>({...c,[task.id]:{taskId:task.id,verified:ok,manual:d.manual,reason:d.reason??null}}));if(!silent)setMessage(ok?(task.type==="X_FOLLOW"?`${task.title} verified.`:`${task.title} completed.`):(d.reason||"Task is not complete yet."));return ok;}catch(e){if(!silent)setMessage(e instanceof Error?e.message:"Unable to complete task");return false;}finally{setChecking(null);}},[entry,id,user,walletSubmitted]);
   const verifyAll=useCallback(async(silent=false)=>{if(!user||!entry||walletSubmitted)return walletSubmitted;try{const d=await api<{allRequiredTasksVerified:boolean;tasks:TaskResult[];entry:Entry}>(`/raffles/${id}/entries/me/verify-tasks`,{method:"POST"});const next:Record<string,TaskResult>={};for(const x of d.tasks??[])next[x.taskId]=x;setResults(next);setEntry(d.entry);if(!silent)setMessage(d.allRequiredTasksVerified?"All required tasks completed.":"Some required tasks are still incomplete.");return d.allRequiredTasksVerified;}catch(e){if(!silent)setMessage(e instanceof Error?e.message:"Unable to check tasks");return false;}},[entry,id,user,walletSubmitted]);
@@ -56,6 +60,8 @@ export default function RaffleEntryPage() {
   useEffect(()=>{if(!entry||!user||!pending||walletSubmitted)return;const timer=window.setTimeout(async()=>{const task=tasks.find(t=>t.id===pending);if(task){await verify(task,true);await verifyAll(true);}sessionStorage.removeItem("raven_pending_task");setPending(null);},900);return()=>window.clearTimeout(timer);},[entry,pending,tasks,user,verify,verifyAll,walletSubmitted]);
   useEffect(()=>{const fn=()=>{const p=pendingRef.current;if(!p||!entry||walletSubmitted)return;const task=tasks.find(t=>t.id===p);if(task){setMessage(`Checking ${task.title}…`);void verify(task,false).then(()=>verifyAll(true));sessionStorage.removeItem("raven_pending_task");setPending(null);}};window.addEventListener("focus",fn);return()=>window.removeEventListener("focus",fn);},[entry,tasks,verify,verifyAll,walletSubmitted]);
 
+  if (raffle && raffle.id === id && directEntry(raffle.entryRules))
+    return <VerifiedGiveaway key={id} raffle={raffle} tasks={tasks} fcfs={rules(raffle.entryRules).raffleType === "FCFS"} />;
   if(loading)return <main className="min-h-screen bg-[#f5f6f8]"><div className="mx-auto max-w-5xl p-16 text-center text-sm text-slate-400">Loading giveaway…</div></main>;
   if(!raffle)return <main className="min-h-screen bg-[#f5f6f8]"><div className="mx-auto max-w-5xl p-16 text-center text-sm text-red-500">{message||"Raffle not found"}</div></main>;
   return <main className="min-h-screen bg-[#f5f6f8] text-[#1a1b22] dark:bg-[#07070a] dark:text-zinc-100"><RaffleCaptchaGate raffleId={id}><div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8"><Link href="/raffles" className="text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white">Home / All Raffles / {raffle.title}</Link>

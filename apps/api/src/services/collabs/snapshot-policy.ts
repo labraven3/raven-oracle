@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { snapshotCommitment } from "./draw-policy.js";
+import { canonicalCollectorJson, type CollectorCommitment } from "./collector-snapshot-policy.js";
 
 // Pinned public mainnet parameters, from:
 // https://docs.drand.love/blog/2023/10/16/quicknet-is-live/
@@ -32,13 +33,15 @@ export function walletCommitment(campaignId:string,entryId:string,address:string
   return sha(JSON.stringify(["raven-wallet-commitment-v1",campaignId,entryId,address,nonce]));
 }
 export type PublicCandidate={id:string;wallet:string};
-export function buildSnapshot(input:{campaignId:string;termsHash:string;closesAt:Date;frozenAt:Date;gtd:number;fcfs:number;candidates:readonly PublicCandidate[]}) {
+export function buildSnapshot(input:{campaignId:string;termsHash:string;closesAt:Date;frozenAt:Date;gtd:number;fcfs:number;candidates:readonly PublicCandidate[];collectorCommitment?:CollectorCommitment|null}) {
   if(!canFreeze(input.closesAt,input.frozenAt))throw new Error("FREEZE_WINDOW_MISSED");
   if(input.candidates.length>MAX_CANDIDATES||input.candidates.some(c=>!/^[a-f0-9]{64}$/.test(c.wallet)))throw new Error("INVALID_CANDIDATES");
   if(![input.gtd,input.fcfs].every(n=>Number.isSafeInteger(n)&&n>=0))throw new Error("INVALID_ALLOCATION");
   const plan=fixedBeaconPlan(input.closesAt);
   const candidates=[...input.candidates].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
   const snapshotHash=snapshotCommitment(candidates);
-  const receiptHash=sha(JSON.stringify([DRAW_PREVIEW_VERSION,input.campaignId,input.termsHash,input.closesAt.toISOString(),input.frozenAt.toISOString(),input.gtd,input.fcfs,plan.beaconChainHash,plan.beaconRound,plan.beaconAt.toISOString(),snapshotHash,candidates.length]));
+  const receipt=[DRAW_PREVIEW_VERSION,input.campaignId,input.termsHash,input.closesAt.toISOString(),input.frozenAt.toISOString(),input.gtd,input.fcfs,plan.beaconChainHash,plan.beaconRound,plan.beaconAt.toISOString(),snapshotHash,candidates.length];
+  // Advisory evidence is witnessed, but must NOT reseed or filter the draw.
+  const receiptHash=sha(JSON.stringify(input.collectorCommitment?[...receipt,"collector-advisory",canonicalCollectorJson(input.collectorCommitment)]:receipt));
   return {algorithmVersion:DRAW_PREVIEW_VERSION,snapshotHash,receiptHash,candidateCount:candidates.length,candidates,gtd:input.gtd,fcfs:input.fcfs,beaconChainHash:plan.beaconChainHash,beaconRound:plan.beaconRound,beaconAt:plan.beaconAt,frozenAt:input.frozenAt};
 }

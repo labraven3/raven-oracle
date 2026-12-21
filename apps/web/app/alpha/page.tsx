@@ -1,4 +1,5 @@
 "use client";
+import { scheduleRequest } from "@/lib/client-state";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -29,7 +30,7 @@ export default function AlphaPage() {
       setLeaders(leaderboardRes.leaderboard); setSubmissions(submissionsRes.submissions);
     } catch (e) { setMessage(e instanceof Error ? e.message : "Unable to load submissions"); }
   };
-  useEffect(() => { void load(); }, []);
+  useEffect(() => scheduleRequest(() => load()), []);
 
   const visibleSubmissions = useMemo(() => {
     const q = query.trim().toLowerCase();

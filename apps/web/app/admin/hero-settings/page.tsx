@@ -1,6 +1,7 @@
 "use client";
+import { useStoredDraft } from "@/lib/client-state";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import AdminLayout from "@/components/AdminLayout";
 import { API_BASE_URL } from "@/lib/api-config";
@@ -39,21 +40,11 @@ const defaultSettings: HeroSettings = {
 };
 
 export default function AdminHeroSettingsPage() {
-  const [settings, setSettings] = useState<HeroSettings>(defaultSettings);
+  const [settings, setSettings] = useStoredDraft<HeroSettings>("hero_settings", defaultSettings);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    const saved = localStorage.getItem("hero_settings");
-    if (saved) {
-      try {
-        setSettings(JSON.parse(saved));
-      } catch {
-        setSettings(defaultSettings);
-      }
-    }
-  }, []);
 
   const saveSettings = () => {
     setBusy(true);

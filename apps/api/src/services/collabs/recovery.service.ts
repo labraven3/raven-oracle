@@ -1,6 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
-import { CollabError,lockProject } from "./workspace.service.js";
+import { CollabError,lockProject,assertPoolLedger } from "./workspace.service.js";
 import { fixedBeaconPlan } from "./snapshot-policy.js";
 import { mayExpireMissingSnapshot } from "./recovery-policy.js";
 import { applyAllocationAction } from "./allocation-policy.js";
@@ -27,14 +27,11 @@ export async function expireMissingSnapshot(campaignId:string){
     if(await tx.collabSealedAllowlist.findUnique({where:{projectId:a.projectId}}))fail(409,"ALLOWLIST_SEALED");
     // Verify both campaign reservation and aggregate ledger conservation before releasing.
     for(const [tier,count] of [["GTD",a.gtd],["FCFS",a.fcfs]] as const){
-      if(!count)continue;
       const where={projectId_tier:{projectId:a.projectId,tier}};
       const pool=await tx.collabPool.findUnique({where});
-      const events=await tx.collabLedgerEvent.findMany({where:{agreementId:a.id,tier}});
-      if(!pool||events.length!==1||events[0]?.action!=="RESERVE"||events[0].count!==count)fail(409,"RESERVATION_MISMATCH");
-      const totals=await tx.collabLedgerEvent.groupBy({by:["action"],where:{tier,agreement:{projectId:a.projectId}},_sum:{count:true}});
-      const sum=(action:string)=>totals.find(x=>x.action===action)?._sum.count??0;
-      if(pool.reserved!==sum("RESERVE")-sum("RELEASE")-sum("DISTRIBUTE")||pool.distributed!==sum("DISTRIBUTE"))fail(409,"LEDGER_BALANCE_MISMATCH");
+      if(!pool)fail(409,"BUDGET_NOT_INITIALIZED");
+      await assertPoolLedger(tx,a.projectId,tier,pool,a.id,count);
+      if(!count)continue;
       const next=applyAllocationAction({kind:tier,total:pool.total,reserved:pool.reserved,distributed:pool.distributed},"RELEASE",count,"SYSTEM");
       await tx.collabPool.update({where,data:{reserved:next.reserved}});
       await tx.collabLedgerEvent.create({data:{agreementId:a.id,tier,action:"RELEASE",count,actorUserId:null}});
@@ -42,6 +39,9 @@ export async function expireMissingSnapshot(campaignId:string){
     const recovery=await tx.protectedCampaignRecovery.create({data:{campaignId,reason:"SNAPSHOT_DEADLINE_MISSED",freezeBy:plan.freezeBy,beaconRound:plan.beaconRound,releasedGtd:a.gtd,releasedFcfs:a.fcfs,recoveredAt:now}});
     await tx.collabAgreement.update({where:{id:a.id},data:{state:"CANCELLED"}});
     await tx.protectedCollabCampaign.update({where:{id:campaignId},data:{status:"CANCELLED"}});
+    await tx.auditLog.create({data:{action:"ADMIN_ACTION",entityType:"ProtectedCampaignRecovery",entityId:campaignId,
+      summary:"Expired missing snapshot and released campaign reservation",metadata:{projectId:a.projectId,
+        agreementId:a.id,reason:recovery.reason,releasedGtd:a.gtd,releasedFcfs:a.fcfs}}});
     return recovery;
   },{maxWait:10000,timeout:30000});
 }

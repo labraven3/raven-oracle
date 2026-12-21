@@ -9,7 +9,13 @@ const projectType = z.enum(["NFT", "TOKEN", "AIRDROP", "OTHER"]);
 const imageDataUrl = z.string().regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/).max(1_500_000);
 const tokenMetadata = z.object({ symbol: z.string().trim().min(1).max(20), contractAddress: z.string().trim().min(1).max(120), tokenStandard: z.string().trim().max(40).optional().or(z.literal("")), decimals: z.number().int().min(0).max(36).optional(), totalSupply: z.string().trim().max(120).optional().or(z.literal("")), explorerUrl: z.string().url().optional().or(z.literal("")), launchDate: z.string().datetime().optional().or(z.literal("")) });
 const airdropMetadata = z.object({ snapshotDate: z.string().datetime().optional().or(z.literal("")), claimDate: z.string().datetime().optional().or(z.literal("")), claimStatus: z.enum(["UPCOMING", "LIVE", "ENDED"]).optional(), allocation: z.string().trim().max(120).optional().or(z.literal("")), eligibility: z.string().trim().max(2000).optional().or(z.literal("")), claimUrl: z.string().url().optional().or(z.literal("")) });
-const nftMetadata = z.object({ collectionContractAddress: z.string().trim().max(120).optional().or(z.literal("")), supply: z.number().int().positive().optional(), standard: z.string().trim().max(40).optional().or(z.literal("")) });
+const nftMetadata = z.object({
+  collectionContractAddress: z.string().trim().max(120).optional().or(z.literal("")),
+  supply: z.number().int().positive().optional(),
+  standard: z.string().trim().max(40).optional().or(z.literal("")),
+  mintPrice: z.string().trim().max(80).optional().or(z.literal("")),
+  mintDate: z.string().trim().max(120).optional().or(z.literal("")),
+});
 const otherMetadata = z.object({ subtype: z.string().trim().max(80).optional().or(z.literal("")), externalUrl: z.string().url().optional().or(z.literal("")), notes: z.string().trim().max(3000).optional().or(z.literal("")) });
 const metadata = z.record(z.string(), z.unknown()).default({});
 const onboardingSchema = z.object({ name: z.string().trim().min(1).max(120), description: z.string().trim().min(1).max(5000), websiteUrl: z.string().url().optional().or(z.literal("")), xUrl: z.string().url().optional().or(z.literal("")), discordUrl: z.string().url().optional().or(z.literal("")), logoUrl: imageDataUrl, bannerUrl: imageDataUrl, projectType, chain: z.string().trim().min(1).max(80), metadata });

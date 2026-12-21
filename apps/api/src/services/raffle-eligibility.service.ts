@@ -1,3 +1,4 @@
+import { verifiedGiveaway } from "./discord-join-policy.js";
 import { prisma } from "../lib/prisma.js";
 import { evaluateRaffleEntry } from "./eligibility.service.js";
 
@@ -7,6 +8,7 @@ export async function verifyRaffleEligibility(raffleId: string, entryId: string,
     include: { tasks: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] } },
   });
   if (!raffle) throw new Error("Raffle not found");
+  if (verifiedGiveaway(raffle.entryRules)) throw Error("Use the Discord entry check");
   const rules = raffle.entryRules && typeof raffle.entryRules === "object" && !Array.isArray(raffle.entryRules)
     ? (raffle.entryRules as Record<string, unknown>)
     : {};
@@ -33,7 +35,9 @@ export async function verifyRaffleEligibility(raffleId: string, entryId: string,
 
   const results = raffle.tasks.map((task) => {
     const verification = byTask.get(task.id);
-    const verified = verification?.status === "VERIFIED";
+    const evidence = verification?.evidence;
+    const verified = verification?.status === "VERIFIED" && !!verification.verifiedAt && !!evidence &&
+      typeof evidence === "object" && !Array.isArray(evidence) && evidence.method === "provider_v1";
     return {
       taskId: task.id,
       type: task.type,

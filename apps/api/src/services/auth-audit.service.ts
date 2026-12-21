@@ -1,16 +1,10 @@
 import type { Request } from "express";
-
-/**
- * Authentication audit hooks.
- *
- * Kept intentionally independent from Prisma so authentication remains
- * compatible with the current database schema/client. These hooks are
- * fire-and-forget and never affect the authentication flow.
- */
+import type { AuthAuditEvent } from "@prisma/client";
+import { prisma } from "../lib/prisma.js";
 
 interface AuthAuditParams {
   userId?: string | undefined;
-  event: string;
+  event: AuthAuditEvent;
   success: boolean;
   provider?: string | undefined;
   reason?: string | undefined;
@@ -18,9 +12,15 @@ interface AuthAuditParams {
   req?: Request | undefined;
 }
 
-export async function logAuthEvent(_params: AuthAuditParams): Promise<void> {
-  // Audit persistence can be added once the production audit table is part
-  // of the canonical Prisma schema. Never block authentication on logging.
+// Fixed event codes only. Never log request headers, OAuth state, emails or provider responses.
+export async function logAuthEvent(params: AuthAuditParams): Promise<void> {
+  try {
+    await prisma.authAuditLog.create({ data: {
+      userId: params.userId ?? null, event: params.event, provider: params.provider ?? null,
+      success: params.success, reason: params.success ? null :
+        (params.reason && /^[a-z_]{1,48}$/.test(params.reason) ? params.reason : "authentication_failed"),
+    } });
+  } catch { console.warn("Authentication audit unavailable", params.event); }
 }
 
 export function logLoginSuccess(userId: string, req: Request): Promise<void> {

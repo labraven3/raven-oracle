@@ -13,7 +13,7 @@ import { readPublicDrawReceipt,pendingWitnessReceipts } from "../services/collab
 
 import { reviewMintTarget } from "../services/collabs/mint-target.service.js";
 
-import { founderAllowlist } from "../services/collabs/settlement.service.js";
+import { founderAllowlist, founderCampaignWinners } from "../services/collabs/settlement.service.js";
 
 import { publishOffer,closeOffer,browseOffers,applyOffer } from "../services/collabs/marketplace.service.js";
 
@@ -24,6 +24,9 @@ import { inspectMintRoot } from "../services/collabs/mint-root.service.js";
 import { discoverCommunities,prepareCollabDraft } from "../services/collabs/intelligence.service.js";
 
 import { collabReadiness } from "../services/collabs/readiness.service.js";
+import { getCollectorEligibilityPolicy, upsertCollectorEligibilityPolicy, lockCollectorEligibilityPolicy } from "../services/collabs/collector-eligibility.service.js";
+
+import { getMyCollectorEvidence, refreshMyCollectorEvidence, submitCollectorAppeal, listCollectorAppeals, listAppealCampaigns, resolveCollectorAppeal } from "../services/collabs/collector-evidence.service.js";
 
 const router = Router();
 const adminRouter = Router();
@@ -36,6 +39,7 @@ const proposal = z.object({
   requestId: uuid,
   communityId: uuid,
   gtd: amount, fcfs: amount,
+  collector: z.object({opensAt:z.iso.datetime(),config:z.unknown()}).strict().optional(),
 }).strict().refine(v => v.gtd + v.fcfs > 0);
 function enabled(_req: Request, res: Response, next: NextFunction) {
   if (env.COLLAB_PLANNING_ENABLED !== "true") return res.status(404).json({ success: false, code: "COLLAB_NOT_AVAILABLE" });
@@ -57,7 +61,7 @@ const wrap = (handler: (req: Request) => Promise<unknown>) => async (req: Reques
 router.get("/witness/pending",enabled,wrap(()=>pendingWitnessReceipts()));
 router.get("/proofs/:campaignId", enabled, wrap(req => readPublicDrawReceipt(uuid.parse(req.params.campaignId))));
 router.use(enabled, requireUserAuth, requireActiveAccount);
-router.get("/my-registrations",wrap(req=>myProtectedRegistrations(actor(req))));
+router.get("/my-registrations", wrap(req => myProtectedRegistrations(actor(req), uuid.optional().parse(req.query.cursor))));
 router.get("/campaigns", wrap(() => listProtectedCampaigns()));
 router.get("/campaigns/:campaignId", wrap(req => protectedCampaign(uuid.parse(req.params.campaignId), actor(req))));
 router.post("/campaigns/:campaignId/register", wrap(req => {
@@ -69,6 +73,19 @@ router.post("/campaigns/:campaignId/wallet/confirm", wrap(req => {
   const body=z.object({challengeId:uuid,signature:z.string().regex(/^(?:[a-f0-9]{128}|0x[a-f0-9]{130})$/)}).strict().parse(req.body);
   return confirmWalletProof(uuid.parse(req.params.campaignId),actor(req),body.challengeId,body.signature);
 }));
+// Advisory only; no changes to registration, wallet proof, draw or settlement.
+router.get("/campaigns/:campaignId/collector-policy", wrap(req => getCollectorEligibilityPolicy(actor(req), uuid.parse(req.params.campaignId))));
+router.put("/campaigns/:campaignId/collector-policy", wrap(req => upsertCollectorEligibilityPolicy(actor(req), uuid.parse(req.params.campaignId), req.body)));
+router.post("/campaigns/:campaignId/collector-policy/lock", wrap(req => {
+  z.object({}).strict().parse(req.body ?? {});
+  return lockCollectorEligibilityPolicy(actor(req), uuid.parse(req.params.campaignId));
+}));
+router.get("/campaigns/:campaignId/collector-evidence", wrap(req => getMyCollectorEvidence(uuid.parse(req.params.campaignId), actor(req))));
+router.post("/campaigns/:campaignId/collector-evidence/refresh", wrap(req => {
+  z.object({}).strict().parse(req.body ?? {});
+  return refreshMyCollectorEvidence(uuid.parse(req.params.campaignId), actor(req));
+}));
+router.post("/campaigns/:campaignId/collector-appeal", wrap(req => submitCollectorAppeal(uuid.parse(req.params.campaignId), actor(req), req.body)));
 router.get("/communities", wrap(req => directory(z.string().trim().max(120).parse(req.query.q ?? ""))));
 router.get("/partner/inbox", wrap(req => partnerInbox(actor(req))));
 router.post("/partner/:projectId/:agreementId/accept", wrap(req => {
@@ -85,6 +102,9 @@ router.post("/workspaces/:projectId/allowlist/seal",wrap(req=>{z.object({}).stri
 router.get("/workspaces/:projectId/intelligence",wrap(req=>{const q=z.object({q:z.string().trim().max(120).default(""),mode:z.enum(["new","returning","all"]).default("all"),gtd:z.coerce.number().int().min(0).max(1000000),fcfs:z.coerce.number().int().min(0).max(1000000)}).strict().refine(v=>v.gtd+v.fcfs>0).parse(req.query);return discoverCommunities(uuid.parse(req.params.projectId),actor(req),q);}));
 router.post("/workspaces/:projectId/intelligence/draft",wrap(req=>{const body=z.object({communityId:uuid,gtd:amount,fcfs:amount,ai:z.boolean().default(false)}).strict().refine(v=>v.gtd+v.fcfs>0).parse(req.body);return prepareCollabDraft(uuid.parse(req.params.projectId),actor(req),body);}));
 router.get("/workspaces/:projectId/mint-root",wrap(req=>inspectMintRoot(uuid.parse(req.params.projectId),actor(req))));
+router.get("/workspaces/:projectId/campaigns/:campaignId/winners", wrap(req =>
+  founderCampaignWinners(uuid.parse(req.params.projectId), uuid.parse(req.params.campaignId), actor(req),
+    z.object({ cursor: uuid.optional() }).strict().parse(req.query).cursor)));
 router.get("/workspaces/:projectId/allowlist",wrap(req=>founderAllowlist(uuid.parse(req.params.projectId),actor(req))));
 router.get("/workspaces/:projectId", wrap(req => readWorkspace(uuid.parse(req.params.projectId), actor(req))));
 router.post("/workspaces/:projectId/budget", wrap(req => {
@@ -104,6 +124,9 @@ router.post("/workspaces/:projectId/proposals/:agreementId/decision", wrap(req =
 // The diagnostic endpoint remains available when planning is disabled.
 adminRouter.get("/readiness",requireAdminAuth,wrap(req=>collabReadiness(actor(req))));
 adminRouter.use(enabled, requireAdminAuth);
+adminRouter.get("/collector-appeals", wrap(req => listAppealCampaigns(actor(req))));
+adminRouter.get("/campaigns/:campaignId/collector-appeals", wrap(req => listCollectorAppeals(uuid.parse(req.params.campaignId), actor(req))));
+adminRouter.post("/campaigns/:campaignId/collector-appeals/:entryId/review", wrap(req => resolveCollectorAppeal(uuid.parse(req.params.campaignId), uuid.parse(req.params.entryId), actor(req), req.body)));
 adminRouter.post("/workspaces/:projectId/mint-target",wrap(req=>reviewMintTarget(uuid.parse(req.params.projectId),actor(req),z.object({chain:z.string().regex(/^(?:solana:(?:mainnet|devnet)|eip155:[1-9][0-9]{0,14})$/),address:z.string().trim().min(32).max(44),verificationNote:z.string().trim().min(20).max(1000)}).strict().parse(req.body))));
 adminRouter.post("/communities", wrap(req => verifyCommunity(actor(req), z.object({ name: z.string().trim().min(1).max(120), officialUrl: z.string().url().max(500).refine(value => { try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; } }), discordGuildId: z.string().regex(/^[0-9]{17,20}$/), representativeId: uuid, verificationNote: z.string().trim().min(20).max(1000) }).strict().parse(req.body))));
 adminRouter.post("/communities/:communityId/revoke", wrap(req => revokeCommunity(actor(req), uuid.parse(req.params.communityId), z.object({ reason: z.string().trim().min(10).max(1000) }).strict().parse(req.body).reason)));

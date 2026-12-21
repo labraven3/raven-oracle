@@ -11,12 +11,13 @@ export function createEmailVerificationToken(userId: string, email: string, curr
 }
 
 export function verifyEmailVerificationToken(token: string) {
+  if (token.split(".").length !== 2) throw Error("Invalid verification link");
   const [payload, signature] = token.split(".");
   if (!payload || !signature) throw new Error("Invalid verification link");
   const expected = sign(payload); const a = Buffer.from(signature); const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new Error("Invalid verification link");
   const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { userId: string; email: string; currentEmail: string | null; exp: number };
-  if (!data.userId || !data.email || !data.exp || data.exp < Date.now()) throw new Error("Verification link expired");
+  if (!Object.hasOwn(data, "currentEmail") || !data.userId || !data.email || !data.exp || data.exp <= Date.now()) throw new Error("Verification link expired");
   return data;
 }
 
@@ -43,7 +44,7 @@ async function command(socket: tls.TLSSocket, value: string, expected: RegExp) {
   socket.write(`${value}\r\n`); const response = await readResponse(socket);
   if (!expected.test(response)) {
     // Log full error server-side
-    console.error(`Gmail SMTP error: ${response.trim()}`);
+    console.error("SMTP command failed");
     // Throw safe error for client
     throw new Error("Email delivery failed.");
   }
@@ -53,6 +54,16 @@ function escapeHeader(value: string) { return value.replace(/[\r\n]/g, " "); }
 function escapeHtml(value: string) { return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
 async function sendHtmlEmail(email: string, subject: string, html: string) {
+  if (env.RESEND_API_KEY) {
+    const from = env.EMAIL_FROM ?? 'noreply@ravenoracle.xyz';
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: env.EMAIL_FROM_NAME + ' <' + from + '>', to: [email], subject: subject, html: html }),
+    });
+    if (!response.ok) throw new Error('Resend email failed: ' + response.status);
+    return;
+  }
   requireGmail();
   const socket = tls.connect({ host: "smtp.gmail.com", port: 465, servername: "smtp.gmail.com" });
   await new Promise<void>((resolve, reject) => { socket.once("secureConnect", () => resolve()); socket.once("error", reject); });
@@ -78,21 +89,22 @@ export function sendEmailVerification(email: string, verificationUrl: string) {
 export function createOtpChallenge(userId: string, email: string) {
   const code = String(crypto.randomInt(100000, 1000000));
   const salt = crypto.randomBytes(16).toString("hex");
-  const codeHash = crypto.createHash("sha256").update(`${userId}:${email}:${salt}:${code}`).digest("hex");
+  const codeHash = crypto.createHmac("sha256", env.JWT_SECRET).update(`email-otp:${userId}:${email}:${salt}:${code}`).digest("hex");
   const payload = base64url(JSON.stringify({ userId, email, salt, codeHash, exp: Date.now() + 10 * 60 * 1000, nonce: crypto.randomBytes(16).toString("hex") }));
   return { code, challenge: `${payload}.${sign(payload)}` };
 }
 
 export function verifyOtpChallenge(challenge: string, userId: string, email: string, code: string) {
+  if (challenge.split(".").length !== 2) throw Error("Invalid OTP challenge");
   const [payload, signature] = challenge.split(".");
   if (!payload || !signature) throw new Error("Invalid OTP challenge");
   const expected = sign(payload); const a = Buffer.from(signature); const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new Error("Invalid OTP challenge");
   const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { userId: string; email: string; salt: string; codeHash: string; exp: number };
-  if (data.exp < Date.now()) throw new Error("OTP expired. Request a new code.");
+  if (!data.salt || !data.codeHash || !data.exp || data.exp <= Date.now()) throw new Error("OTP expired. Request a new code.");
   if (data.userId !== userId || data.email !== email) throw new Error("OTP does not match this email request");
   if (!/^\d{6}$/.test(code)) throw new Error("Enter the 6-digit OTP");
-  const actual = crypto.createHash("sha256").update(`${userId}:${email}:${data.salt}:${code}`).digest("hex");
+  const actual = crypto.createHmac("sha256", env.JWT_SECRET).update(`email-otp:${userId}:${email}:${data.salt}:${code}`).digest("hex");
   const x = Buffer.from(actual); const y = Buffer.from(data.codeHash);
   if (x.length !== y.length || !crypto.timingSafeEqual(x, y)) throw new Error("Incorrect OTP");
   return data;

@@ -1,4 +1,5 @@
 "use client";
+import { scheduleRequest } from "@/lib/client-state";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -31,7 +32,7 @@ export default function ProjectApprovalPage() {
     finally { setLoading(false); }
   };
 
-  useEffect(() => { void load(); }, [id]);
+  useEffect(() => scheduleRequest(() => load()), [id]);
 
   const resubmit = async () => {
     setBusy(true); setError(""); setMessage("");

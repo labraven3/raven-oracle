@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { API_BASE_URL } from "@/lib/api-config";
 import { useTheme } from "@/contexts/ThemeContext";
 import RavenLogo from "./RavenLogo";
+import styles from "./navigation.module.css";
 
 const AUTH_CACHE_MS = 30_000;
 
@@ -14,8 +15,6 @@ export default function SiteHeader() {
   const { theme, toggleTheme } = useTheme();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
-  const profileRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,8 +37,6 @@ export default function SiteHeader() {
     window.addEventListener("storage", onStorage); window.addEventListener("raven-auth-changed", onAuthChanged);
     return () => { cancelled = true; window.removeEventListener("storage", onStorage); window.removeEventListener("raven-auth-changed", onAuthChanged); };
   }, [pathname]);
-
-  useEffect(() => { const onPointerDown = (event: MouseEvent) => { if (profileRef.current && !profileRef.current.contains(event.target as Node)) setProfileOpen(false); }; document.addEventListener("mousedown", onPointerDown); return () => document.removeEventListener("mousedown", onPointerDown); }, []);
 
   useEffect(() => {
     const match = pathname.match(/^\/dashboard\/raffles\/([^/]+)$/);
@@ -82,28 +79,39 @@ export default function SiteHeader() {
     };
   }, [pathname]);
 
-  const nav = [["/", "Discover"], ["/raffles", "Raffles"], ["/projects", "Projects"], ["/collabs", "Collabs"], ["/how-it-works", "How it Works"], ["/docs", "Docs"]] as const;
+  const nav = [["/raffles", "Raffles"], ["/projects", "Projects"], ["/collabs", "Collabs"]] as const;
 
   return (
     <nav className="ro-header sticky top-0 z-50 border-b" aria-label="Primary navigation">
-      <div className="mx-auto flex min-h-[64px] max-w-[1380px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 sm:px-6 lg:flex-nowrap lg:px-10 lg:py-0">
-        <Link href="/" className="shrink-0" aria-label="Raven Oracle home"><RavenLogo compact /></Link>
-        <div className="order-3 min-w-0 basis-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:order-none lg:flex-1 lg:basis-auto">
-          <div className="flex min-w-max items-center justify-start gap-2 lg:justify-center px-1 py-1 text-[12px] font-semibold sm:gap-6 sm:text-[14px] lg:gap-8">{nav.map(([href,label])=><Link key={href} href={href} aria-current={pathname===href||(href!=="/"&&pathname.startsWith(href+"/"))?"page":undefined} className="ui-nav-item whitespace-nowrap px-2.5 py-2">{label}</Link>)}</div>
+      <div className={styles.topbar}>
+        <Link href="/" className={styles.brand} aria-label="Raven Oracle home"><RavenLogo compact /></Link>
+        <div className={styles.routes}>
+          {nav.map(([href, label]) => (
+            <Link key={href} href={href} className="ui-nav-item"
+              aria-current={pathname === href || pathname.startsWith(href + "/") ? "page" : undefined}>
+              {label}
+            </Link>
+          ))}
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <button type="button" onClick={toggleTheme} aria-label="Toggle color theme" className="ui-theme-control">{theme==="dark"?"Light":"Dark"}</button>
-          {!authChecked ? null : isLoggedIn ? (
+        <div className={styles.account}>
+          <button type="button" onClick={toggleTheme} aria-label="Toggle color theme"
+            title={theme === "dark" ? "Use light theme" : "Use dark theme"} className="ui-theme-control">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+              {theme === "dark"
+                ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>
+                : <path d="M20.5 14.5A9 9 0 0 1 9.5 3.5a9 9 0 1 0 11 11Z" />}
+            </svg>
+          </button>
+          {authChecked && (isLoggedIn ? (
             <>
+              <Link href="/account" className={styles.profile} aria-label="My profile" title="My profile">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="4" /><path d="M4.5 21a7.5 7.5 0 0 1 15 0" />
+                </svg>
+              </Link>
               <Link href="/dashboard" className="ui-nav-login">Dashboard</Link>
-              <div className="relative" ref={profileRef}>
-                <button type="button" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen} aria-haspopup="menu" className="ui-nav-login">Profile</button>
-                {profileOpen && <div className="ui-nav-menu absolute right-0 mt-2 w-48 border p-2" role="menu"><Link href="/account" onClick={() => setProfileOpen(false)} className="ui-nav-item block px-3 py-2.5 text-xs font-bold">My Profile</Link><button type="button" onClick={() => { toggleTheme(); setProfileOpen(false); }} className="ui-nav-item flex w-full items-center justify-between px-3 py-2.5 text-xs font-bold"><span>Theme</span><span>{theme === "dark" ? "Dark" : "Light"}</span></button></div>}
-              </div>
             </>
-          ) : (
-            <Link href="/login" className="ui-nav-login">Login</Link>
-          )}
+          ) : <Link href="/login" className="ui-nav-login">Login</Link>)}
         </div>
       </div>
     </nav>

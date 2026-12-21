@@ -29,14 +29,15 @@ export default function AdminIntegrityPage() {
     void api<{ raffles: Raffle[] }>("/admin/raffles?status=COMPLETED").then((data) => {
       const list = data.raffles ?? [];
       setRaffles(list);
-      setSelected(list[0]?.id ?? "");
+      setSelected(list[0]?.id ?? ""); setBusy(Boolean(list.length));
     }).catch((e) => setError(e instanceof Error ? e.message : "Unable to load raffles")).finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
-    if (!selected) { setAudit(null); return; }
-    setBusy(true); setError("");
-    void api<{ audit: Audit }>(`/admin/raffle-integrity/${selected}`).then((data) => setAudit(data.audit)).catch((e) => setError(e instanceof Error ? e.message : "Unable to run integrity audit")).finally(() => setBusy(false));
+    if (!selected) return;
+    let current = true;
+    void api<{ audit: Audit }>(`/admin/raffle-integrity/${selected}`).then((data) => { if (current) setAudit(data.audit); }).catch((e) => { if (current) setError(e instanceof Error ? e.message : "Unable to run integrity audit"); }).finally(() => { if (current) setBusy(false); });
+    return () => { current = false; };
   }, [selected]);
 
   const current = useMemo(() => raffles.find((r) => r.id === selected), [raffles, selected]);
@@ -52,7 +53,7 @@ export default function AdminIntegrityPage() {
 
       <div className="mt-8 rounded-2xl border border-white/10 bg-[#0d0c11] p-5">
         <label className="block text-[9px] font-black tracking-[.15em] text-zinc-600">SELECT RAFFLE</label>
-        {loading ? <p className="mt-3 text-sm text-zinc-600">Loading…</p> : <select value={selected} onChange={(e) => setSelected(e.target.value)} className="mt-3 w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm outline-none"><option value="">Choose a completed raffle</option>{raffles.map((r) => <option key={r.id} value={r.id}>{r.title} — {r.project?.name ?? "No project"}</option>)}</select>}
+        {loading ? <p className="mt-3 text-sm text-zinc-600">Loading…</p> : <select value={selected} onChange={(e) => { setAudit(null); setError(""); setBusy(Boolean(e.target.value)); setSelected(e.target.value); }} className="mt-3 w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm outline-none"><option value="">Choose a completed raffle</option>{raffles.map((r) => <option key={r.id} value={r.id}>{r.title} — {r.project?.name ?? "No project"}</option>)}</select>}
       </div>
 
       {current && <div className="mt-5 grid gap-4 sm:grid-cols-3"><div className="rounded-xl border border-white/10 bg-[#0d0c11] p-4"><small className="text-[9px] tracking-[.15em] text-zinc-600">STATUS</small><b className="mt-2 block text-lg">{current.status}</b></div><div className="rounded-xl border border-white/10 bg-[#0d0c11] p-4"><small className="text-[9px] tracking-[.15em] text-zinc-600">ENTRIES</small><b className="mt-2 block text-lg">{current._count?.entries ?? 0}</b></div><div className="rounded-xl border border-white/10 bg-[#0d0c11] p-4"><small className="text-[9px] tracking-[.15em] text-zinc-600">WINNERS</small><b className="mt-2 block text-lg">{current._count?.winners ?? 0} / {current.winnerCount}</b></div></div>}

@@ -6,6 +6,14 @@ import { decrypt } from "../services/discord-oauth.service.js";
 import { publishDiscordGiveaway, verifyDiscordChannel, type DiscordPromotionConfig } from "../services/discord-publisher.service.js";
 
 const router = Router();
+// Never let legacy client-supplied channels bypass the staging destination and durable claim.
+router.use((req, res, next) => {
+  if (env.RAVEN_STAGING_MODE === "true" && req.path.split("/").includes("discord-promotion")) {
+    res.status(410).json({ success: false, message: "Use the project Discord post preview." });
+    return;
+  }
+  next();
+});
 const DISCORD_API = "https://discord.com/api/v10";
 const DISCORD_BOT_PERMISSIONS = String(1024 + 2048 + 16384); // View Channel + Send Messages + Embed Links
 
