@@ -1,3 +1,4 @@
+import { discordInteractions } from "../routes/discord-interactions.js";
 import express from "express";
 import { securityMiddleware } from "../middleware/security.js";
 import { raffleMutationGuard } from "../middleware/raffle-mutation-guard.js";
@@ -55,6 +56,8 @@ export function createApp() {
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.use(securityMiddleware);
+  // Verify the original Discord bytes before express.json consumes them.
+  app.use("/api/discord/interactions", discordInteractions());
   app.use(express.json({ limit: "1mb" }));
   app.use("/api/health", healthRouter);
   app.use("/api/users", usersRouter);

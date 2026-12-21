@@ -958,3 +958,61 @@ model CollectorAppeal {
   @@unique([entryId, campaignId])
   @@index([campaignId, resolvedAt, createdAt])
 }
+
+// Standalone Discord pilot. No relations to wallet, user, collab or allocation tables.
+model DiscordGiveaway {
+  id             String   @id // Discord create interaction ID
+  applicationId  String
+  guildId        String
+  channelId      String
+  hostId         String
+  prize          String
+  winners        Int
+  requiredRoleId String?
+  minDays        Int
+  createdAt      DateTime
+  endsAt         DateTime
+  seed           String
+  commitment     String
+  endedAt        DateTime?
+  endedBy        String?
+  snapshotHash   String?
+  entries        DiscordGiveawayEntry[]
+  rerolls        DiscordGiveawayReroll[]
+
+  @@index([guildId, channelId, endsAt])
+}
+
+model DiscordGiveawayEntry {
+  giveawayId String
+  userId     String
+  ticket     String
+  enteredAt  DateTime
+  giveaway   DiscordGiveaway @relation(fields: [giveawayId], references: [id], onDelete: Restrict)
+
+  @@id([giveawayId, userId])
+  @@unique([giveawayId, ticket])
+}
+
+model DiscordGiveawayReroll {
+  giveawayId String
+  ordinal    Int
+  priorId    String
+  nextId     String
+  actorId    String
+  reason     String
+  createdAt  DateTime
+  giveaway   DiscordGiveaway @relation(fields: [giveawayId], references: [id], onDelete: Restrict)
+
+  @@id([giveawayId, ordinal])
+  @@unique([giveawayId, priorId])
+  @@unique([giveawayId, nextId])
+}
+
+// Deduplication within the signature acceptance window. Never store interaction tokens.
+model DiscordGiveawayRequest {
+  id         String   @id
+  receivedAt DateTime @default(now())
+
+  @@index([receivedAt])
+}
