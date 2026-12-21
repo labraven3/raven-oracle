@@ -84,9 +84,6 @@ enum RiskLevel {
 enum RaffleWinnerStatus {
   SELECTED
   NOTIFIED
-  CLAIMED
-  EXPIRED
-  REPLACED
   DISQUALIFIED
 }
 enum NotificationStatus {
@@ -426,17 +423,11 @@ model RaffleWinner {
   selectedAt DateTime @default(now())
   notifiedAt DateTime?
   notificationStatus NotificationStatus @default(PENDING)
-  claimedAt DateTime?
-  claimReference String?
-  replacedByWinnerId String? @db.Uuid
-  replacementReason String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   raffle Raffle @relation(fields: [raffleId], references: [id], onDelete: Cascade)
   entry RaffleEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
-  replacedByWinner RaffleWinner? @relation("WinnerReplacement", fields: [replacedByWinnerId], references: [id])
-  replacements RaffleWinner[] @relation("WinnerReplacement")
   @@unique([raffleId, selectionRank])
   @@unique([raffleId, entryId])
   @@index([raffleId])

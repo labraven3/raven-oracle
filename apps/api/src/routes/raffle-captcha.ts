@@ -1,3 +1,4 @@
+import { verifiedGiveaway } from "../services/discord-join-policy.js";
 import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -27,6 +28,8 @@ router.post("/:raffleId/verify", async (req, res, next) => {
       select: { id: true, status: true, endsAt: true, startsAt: true, entryRules: true },
     });
     if (!raffle) return res.status(404).json({ success: false, message: "Raffle not found" });
+    if (verifiedGiveaway(raffle.entryRules))
+      return res.status(409).json({ success: false, message: "Complete CAPTCHA in the verified entry flow." });
     if (!captchaRequired(raffle.entryRules)) return res.json({ success: true, required: false, verified: true });
 
     const entry = await prisma.raffleEntry.findUnique({ where: { raffleId_userId: { raffleId, userId: req.userId } } });

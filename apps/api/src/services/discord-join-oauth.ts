@@ -57,6 +57,10 @@ export async function saveOAuthIdentity(input: {
     const existing = await tx.socialAccount.findUnique({ where: { provider_providerAccountId: unique } });
     if (existing && input.userId && existing.userId !== input.userId)
       throw Error("This social account is connected to another Raven account.");
+    // Pre-OAuth profile imports are not login credentials. Link from a
+    // verified Raven session first, even if the provider subject matches.
+    if (existing && !existing.accessTokenEncrypted && !input.userId)
+      throw Error("Sign in to the existing Raven account first.");
     const owner = existing?.userId ?? input.userId;
     const user = owner ? await tx.user.findUniqueOrThrow({ where: { id: owner } }) :
       await tx.user.create({ data: { status: "ACTIVE", username: input.username &&

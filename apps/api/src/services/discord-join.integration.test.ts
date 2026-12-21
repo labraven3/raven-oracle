@@ -199,6 +199,13 @@ test("signed Discord clicks, real OAuth handlers, provider gates, PostgreSQL rac
   env.X_GIVEAWAY_NONMETERED_READS = "true"; // fixture transport only
   assert.equal((await joinRaffle(needsX, { discord: one })).status, "joined");
   assert.equal(xReads, 1);
+  const captcha = randomUUID();
+  await create(captcha, { captchaRequired: true });
+  assert.match((await joinRaffle(captcha, { discord: one })).message, /CAPTCHA/);
+  assert.equal(await prisma.raffleEntry.count({ where: { raffleId: captcha } }), 0);
+  const age = randomUUID();
+  await create(age, { minAccountAgeDays: 365 });
+  assert.equal((await joinRaffle(age, { discord: one })).status, "ineligible");
   const ended = randomUUID();
   await create(ended);
   await prisma.raffle.update({ where: { id: ended }, data: { endsAt: new Date(0) } });
