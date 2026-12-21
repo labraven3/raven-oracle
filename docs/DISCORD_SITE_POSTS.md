@@ -14,9 +14,16 @@ DISCORD_SITE_GUILD_ID=1011335031932866650
 DISCORD_SITE_CHANNEL_ID=1086648477376856067
 DISCORD_SITE_ROLE_ID=1011342116649193583
 DISCORD_SITE_PROJECT_IDS=<approved-project-uuid>
+DISCORD_SITE_INVITE_URL=https://discord.gg/7NTg7NbB8
 ```
 
 The API reuses DISCORD_BOT_TOKEN and DISCORD_GIVEAWAY_APP_ID. DISCORD_GIVEAWAY_GUILDS must contain the destination. DISCORD_SITE_GUILD_ID can be omitted only for a single configured guild. If set, DISCORD_CLIENT_ID must match the app. The pilot needs RAVEN_STAGING_MODE=true and WEB_ORIGIN=https://staging.ravenoracle.xyz. Only COLLAB_PLANNING_ENABLED may be on among the collab flags. Campaign posting requires planning. The staging bot must be able to reach Discord over existing outbound HTTPS. Stop if that is unavailable. Incoming interaction delivery alone does not establish outbound access.
+
+### Omen announcement
+
+The staging API uses the supplied 30-day invite as its default. Before the invitation expires, set DISCORD_SITE_INVITE_URL to a fresh HTTPS discord.gg/code or discord.com/invite/code URL and reload the API through the approved staging process. Check the invite opens the intended server in a signed-out browser before any send. Invalid URL formats disable the site posting feature. Link validation does not verify expiry or ownership. Rotation applies to future posts. Existing Discord messages keep the original link.
+
+The cover uses the approved project's banner first, then its logo. If there is no usable PNG, JPEG or WebP upload, the giveaway UUID selects one of two original Raven covers. This keeps previews and retries identical without touching any draw randomness. For uploaded images, Discord retrieves only public artwork from an enabled, approved project through the content-hashed staging route. No external image fetching or Attach Files permission is required. Test the exact cover URL signed out before sending. If access is blocked, stop and check staging configuration. Do not bypass a gate.
 
 ### Discord permissions
 
@@ -30,7 +37,7 @@ Under RAVEN LABS → #atlas-giveways → Edit Channel → Permissions, inspect t
 2. Open `/dashboard/projects/PROJECT_ID` and publish a staging raffle with start time in the past, future end and valid tasks. Direct creation and draft publication both lead back to the project's Discord panel when enabled. Opening the panel does not post. Scheduled giveaways must actually become ACTIVE first.
 3. A CM can open `/collabs/workspace?projectId=PROJECT_ID`. Select the raffle or an open whitelist campaign. Campaigns require a founder reservation, valid partner acceptance, matching verified community server and current registration window. Scheduled collector previews are excluded. New projects and memberships still use the normal approval process.
 4. Choose **Preview Discord post**. Verify host, title, description, type, spots, local deadline, network, requirements, channel and role. For a restricted role without permission expect a clear block and zero messages. Cancel and verify zero messages. A preview only reads Discord metadata.
-5. Only with permission to notify the actual audience, choose **Post to Discord** once. Confirm one staging announcement, one targeted role and two links. **View Giveaway** opens the canonical website page. **Join Giveaway** opens its entry section. Neither link enters the visitor. Sign-in, eligibility, wallet and task checks remain on Raven. Verify the real role mention and both destinations on desktop and mobile. Never test-ping a live member role without approval.
+5. Only with permission to notify the actual audience, choose **Post to Discord** once. Confirm one staging announcement, one targeted role, the reviewed image and the two primary buttons. **Enter on Raven** opens the entry section. **View details** opens the canonical giveaway page. Neither action enters the visitor. The social row below the buttons links to Raven Oracle staging, [X](https://x.com/RavenOracle_) and the configured Discord invite. Discord's native footer itself is text only. Sign-in, eligibility, wallet and task checks remain on Raven. Verify the real role mention and both destinations on desktop and mobile. Never test-ping a live member role without approval.
 6. Refresh and revisit as the other authorized role. Confirm the posted status and that the send action is gone. No changes to Discord-native entries or site eligibility should occur. Record redacted proof and the message ID. Do not claim real delivery from automated fixtures.
 
 ## Delivery and recovery

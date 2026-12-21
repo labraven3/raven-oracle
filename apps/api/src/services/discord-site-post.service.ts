@@ -1,3 +1,4 @@
+import { projectCover } from "./discord-site-cover.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { getProjectChains } from "./chain-config.service.js";
@@ -113,7 +114,12 @@ export async function sitePost(c: Config, actor: string, target: Target, confirm
   const claim = await prisma.$transaction(async tx => {
     const current = await review(tx, network);
     if (current.state === "SENT") return current;
-    const data = preview(c, current.s, destination);
+    // Resolve artwork under the project lock only on the final review. Keep
+    // image bytes out of the preview JSON, audit log and remote POST body.
+    const artwork = await tx.project.findUniqueOrThrow({ where: { id: projectId },
+      select: { bannerUrl: true, logoUrl: true } });
+    const reviewed = { ...current.s, coverFile: projectCover(artwork)?.filename ?? null };
+    const data = preview(c, reviewed, destination);
     if (confirmation === undefined) return { state: "PREVIEW" as const, ...data };
     if (confirmation !== data.digest) throw new SitePostError(409, "Giveaway or destination changed. Review the new preview.");
     const fields = { actorId: actor, guildId: c.guild, channelId: c.channel, roleId: c.role,
@@ -121,7 +127,7 @@ export async function sitePost(c: Config, actor: string, target: Target, confirm
     await tx.discordSitePost.upsert({ where: key, create: { ...target, ...fields }, update: fields });
     await tx.auditLog.create({ data: { actorUserId: actor, action: "ADMIN_ACTION", entityType: "DiscordSitePost",
       entityId: sourceId, summary: "Discord giveaway post requested", metadata: { projectId, kind, ...fields } } });
-    return { state: "CLAIMED" as const, payload: message(c, current.s) };
+    return { state: "CLAIMED" as const, payload: message(c, reviewed) };
   });
   if (claim.state !== "CLAIMED") return claim;
   const result = await send(c, claim.payload);

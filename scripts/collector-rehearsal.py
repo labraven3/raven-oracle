@@ -227,15 +227,27 @@ with sync_playwright() as pw:
                 posts.append(route.request.post_data_json)
                 route.fulfill(json={"success": True, "state": "SENT"})
             else:
-                route.fulfill(json={"success": True, "state": "PREVIEW", "channelName": "giveaways",
-                                    "roleName": "Test role", "digest": "a" * 64, "endsAt": "2030-01-01T00:00:00Z",
-                                    "embed": {"author": {"name": "Hosted by CI"}, "title": "Test campaign",
-                                              "description": "Staging only", "fields": [
-                                                  {"name": "Type", "value": "Whitelist campaign"},
-                                                  {"name": "Spots", "value": "20 GTD"},
-                                                  {"name": "Ends", "value": "Close"},
-                                                  {"name": "Network", "value": "Solana"},
-                                                  {"name": "Requirements", "value": "Join the verified community"}]}})
+                destination = "https://staging.ravenoracle.xyz/collabs/campaigns/" + campaign
+                route.fulfill(json={
+                    "success": True, "state": "PREVIEW", "channelName": "giveaways",
+                    "roleName": "Test role", "digest": "a" * 64, "endsAt": "2030-01-01T00:00:00Z",
+                    "announcement": "✦  A new omen from the Oracle. Entries are open.",
+                    "links": [
+                        [{"label": "Enter on Raven", "url": destination + "#join"},
+                         {"label": "View details", "url": destination}],
+                        [{"label": "Raven Oracle", "url": "https://staging.ravenoracle.xyz"},
+                         {"label": "X", "url": "https://x.com/RavenOracle_"},
+                         {"label": "Discord", "url": "https://discord.gg/7NTg7NbB8"}]],
+                    "embed": {
+                        "author": {"name": "Raven Studio  ·  Whitelist campaign"},
+                        "title": "Raven Studio × Nightfall",
+                        "image": {"url": "https://staging.ravenoracle.xyz/omens/" + ("aurora" if width == 1440 else "dawn") + ".jpg"},
+                        "footer": {"text": "Raven Oracle  ·  Staging test  ·  No mint rights"},
+                        "description": "Register interest for Nightfall. Registration does not guarantee a spot.",
+                        "fields": [{"name": "Entry window", "value": "Closes soon", "inline": True},
+                                   {"name": "On offer", "value": "20 GTD · 40 FCFS", "inline": True},
+                                   {"name": "Chain", "value": "Solana", "inline": True},
+                                   {"name": "Before you enter", "value": "Link Discord · Join the verified community", "inline": False}]}})
 
         m.route(post_api + "/**", post_fixture)
         visit(m, "/collabs/workspace?projectId=" + project, "Collaboration workspace")
@@ -249,6 +261,13 @@ with sync_playwright() as pw:
         review_button.click()
         submit = card.get_by_role("button", name="Post to Discord")
         expect(submit).to_be_visible()
+        expect(submit).to_be_enabled()
+        cover = card.get_by_role("img", name="Giveaway cover")
+        assert cover.evaluate("el => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0")
+        assert card.locator('a[target="_blank"]').evaluate_all("els => els.map(el => el.href)") == [
+            "https://staging.ravenoracle.xyz/collabs/campaigns/" + campaign + "#join",
+            "https://staging.ravenoracle.xyz/collabs/campaigns/" + campaign,
+            "https://staging.ravenoracle.xyz/", "https://x.com/RavenOracle_", "https://discord.gg/7NTg7NbB8"]
         assert card.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
         card.screenshot(path=str(output / f"discord-preview-{width}.jpg"), type="jpeg", quality=90, animations="disabled")
         submit.click()
@@ -287,7 +306,7 @@ with sync_playwright() as pw:
         expect(selector).to_have_value(raffle)
         expect(f.locator("#discord-post a")).to_have_attribute("href", "/raffle/" + raffle)
         assert published == ["Staging print"] and len(posts) == 1
-        print("Discord UI fixture passed", width, "creator focus, CM preview, cancel, explicit post", flush=True)
+        print("Discord UI fixture passed", width, "creator focus, CM preview, omen cover, five links, cancel, explicit post", flush=True)
         for context in (collector, reviewer, partner, cm, founder):
             context.close()
     browser.close()

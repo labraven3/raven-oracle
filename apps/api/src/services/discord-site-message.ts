@@ -1,3 +1,4 @@
+import { defaultCover } from "./discord-site-cover.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { env } from "../config/env.js";
@@ -6,7 +7,8 @@ import { snowflake } from "./discord-giveaway.js";
 const origin = "https://staging.ravenoracle.xyz";
 export type Kind = "campaign" | "raffle";
 export type Source = { kind: Kind; id: string; projectId: string; host: string; title: string;
-  description: string; type: string; spots: string; endsAt: Date; network: string; requirements: string };
+  description: string; type: string; spots: string; endsAt: Date; network: string; requirements: string;
+  coverFile?: string | null };
 export class SitePostError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -21,7 +23,9 @@ export function sitePostConfig(e: typeof env = env) {
       !app || !token || !guild || !channel || !role || role === guild || !allowed.includes(guild) ||
       (e.DISCORD_CLIENT_ID && e.DISCORD_CLIENT_ID !== app) || projects.some(id => !z.uuid().safeParse(id).success) ||
       ![app, guild, channel, role].every(id => snowflake.safeParse(id).success)) return null;
-  return { app, token, guild, channel, role, projects, planning: e.COLLAB_PLANNING_ENABLED === "true" };
+  const invite = e.DISCORD_SITE_INVITE_URL;
+  if (!/^https:\/\/(?:discord\.gg\/|discord\.com\/invite\/)[A-Za-z0-9_-]{2,64}$/.test(invite)) return null;
+  return { app, token, guild, channel, role, projects, invite, planning: e.COLLAB_PLANNING_ENABLED === "true" };
 }
 export type Config = NonNullable<ReturnType<typeof sitePostConfig>>;
 const bits = z.string().regex(/^\d{1,24}$/);
@@ -93,26 +97,39 @@ const plain = (s: string, limit: number) => Array.from(s.replace(/(?:https?:\/\/
 export function message(c: Config, s: Source) {
   const url = origin + (s.kind === "raffle" ? "/raffle/" : "/collabs/campaigns/") + s.id;
   const field = (name: string, value: string, inline = true) => ({ name, value, inline });
-  const embed = { author: { name: "Hosted by " + plain(s.host, 105) }, title: plain(s.title, 125), url,
-    description: plain(s.description, 620), color: 0x5865f2,
-    fields: [field("Type", s.type), field("Spots", s.spots),
-      field("Ends", "<t:" + Math.floor(s.endsAt.getTime() / 1000) + ":R>"),
-      field("Network", plain(s.network, 90)), field("Requirements", plain(s.requirements, 450), false)],
-    footer: { text: "Raven Oracle · Staging test · No mint rights" } };
+  const image = s.coverFile && /^[a-f0-9]{64}\.(png|jpg|webp)$/.test(s.coverFile)
+    ? "/api/discord/site-posts/covers/" + s.projectId + "/" + s.coverFile : defaultCover(s.id);
+  const deadline = Math.floor(s.endsAt.getTime() / 1000);
+  const embed = {
+    author: { name: plain(s.host, 95) + "  ·  " + s.type },
+    title: plain(s.title, 125), url, description: plain(s.description, 620), color: 0x62cdbb,
+    fields: [
+      field("Entry window", "Closes <t:" + deadline + ":R>"),
+      field("On offer", s.spots + (s.kind === "raffle" ? (s.spots === "1" ? " spot" : " spots") : "")),
+      field("Chain", plain(s.network, 90)),
+      field("Before you enter", plain(s.requirements, 450), false),
+    ],
+    image: { url: origin + image },
+    footer: { text: "Raven Oracle  ·  Staging test  ·  No mint rights" },
+  };
+  const link = (label: string, href: string) => ({ type: 2, style: 5, label, url: href });
   return {
-    content: "<@&" + c.role + "> — A new giveaway is live on Raven Oracle staging.",
+    content: "<@&" + c.role + ">  ✦  A new omen from the Oracle. Entries are open.",
     allowed_mentions: { parse: [], roles: [c.role] }, embeds: [embed],
-    components: [{ type: 1, components: [
-      { type: 2, style: 5, label: "View Giveaway", url },
-      { type: 2, style: 5, label: "Join Giveaway", url: url + "#join" },
-    ] }],
+    // Discord embed footers are plain text. Keep navigation in a separate link row.
+    components: [
+      { type: 1, components: [link("Enter on Raven", url + "#join"), link("View details", url)] },
+      { type: 1, components: [link("Raven Oracle", origin), link("X", "https://x.com/RavenOracle_"), link("Discord", c.invite)] },
+    ],
     nonce: hash([c.app, s.kind, s.id]).slice(0, 24), enforce_nonce: true,
   };
 }
 export function preview(c: Config, source: Source, target: Awaited<ReturnType<typeof inspectDestination>>) {
   const payload = message(c, source);
   const digest = hash([c.guild, c.channel, target, source.projectId, payload]);
-  return { ...target, digest, embed: payload.embeds[0]!, endsAt: source.endsAt.toISOString() };
+  return { ...target, digest, embed: payload.embeds[0]!, endsAt: source.endsAt.toISOString(),
+    announcement: payload.content.slice(payload.content.indexOf(">") + 1).trim(),
+    links: payload.components.map(row => row.components.map(({ label, url }) => ({ label, url }))) };
 }
 export async function send(c: Config, payload: ReturnType<typeof message>) {
   try {

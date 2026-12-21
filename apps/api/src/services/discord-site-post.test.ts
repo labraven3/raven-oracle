@@ -1,3 +1,4 @@
+import { defaultCover, projectCover } from "./discord-site-cover.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { env } from "../config/env.js";
@@ -53,14 +54,53 @@ test("embed fixes destination, limits mentions, anchors join and binds preview t
   assert.ok(body.content.startsWith("<@&" + role + ">"));
   assert.doesNotMatch(JSON.stringify(body.embeds), /@|evil.example|local-fixture/);
   assert.ok(body.embeds[0]!.title.length <= 256);
-  assert.deepEqual(body.embeds[0]!.fields.map(f => f.name), ["Type", "Spots", "Ends", "Network", "Requirements"]);
+  assert.deepEqual(body.embeds[0]!.fields.map(f => f.name), ["Entry window", "On offer", "Chain", "Before you enter"]);
   const target = { roleName: "Members", channelName: "giveaways" };
   assert.notEqual(preview(config, source, target).digest, preview(config, { ...source, spots: "5" }, target).digest);
   assert.notEqual(preview(config, source, target).digest, preview({ ...config, channel: guild }, source, target).digest);
+  const first = preview(config, source, target);
+  const rotated = preview({ ...config, invite: "https://discord.gg/Replacement" }, source, target);
+  assert.notEqual(first.digest, rotated.digest);
+  assert.equal(rotated.links[1]![2]!.url, "https://discord.gg/Replacement");
+  const changed = preview(config, { ...source, coverFile: "a".repeat(64) + ".png" }, target);
+  assert.notEqual(first.digest, changed.digest);
+  assert.ok(changed.embed.image.url.startsWith(options.WEB_ORIGIN + "/api/discord/site-posts/covers/" + projectId + "/"));
   for (const kind of ["raffle", "campaign"] as const) {
     const data = message(config, { ...source, kind });
     const href = options.WEB_ORIGIN + (kind === "raffle" ? "/raffle/" : "/collabs/campaigns/") + source.id;
-    assert.deepEqual(data.components[0]!.components.map(b => b.url), [href, href + "#join"]);
+    assert.deepEqual(data.components[0]!.components.map(b => b.url), [href + "#join", href]);
+    assert.deepEqual(data.components[0]!.components.map(b => b.label), ["Enter on Raven", "View details"]);
+    assert.deepEqual(data.components[1]!.components.map(b => [b.label, b.url]), [
+      ["Raven Oracle", options.WEB_ORIGIN], ["X", "https://x.com/RavenOracle_"], ["Discord", "https://discord.gg/7NTg7NbB8"],
+    ]);
+    assert.ok(data.components.every(row => row.components.every(button => button.style === 5)));
+    assert.ok(data.embeds[0]!.author.name.endsWith("Raffle"));
+    assert.match(data.content, /omen from the Oracle/);
+    assert.match(data.embeds[0]!.image.url, /^https:\/\/staging\.ravenoracle\.xyz\/omens\/(dawn|aurora)\.jpg$/);
+    assert.equal(data.embeds[0]!.image.url, preview(config, source, target).embed.image.url);
     assert.ok(data.enforce_nonce && data.nonce.length <= 25);
   }
+});
+
+test("Discord invitations accept only exact invite URLs and support rotation", () => {
+  for (const url of ["", "http://discord.gg/abc", "https://discord.gg/abc?x=y", "https://discord.gg.evil.example/abc",
+    "https://evil.example/?discord.gg/abc", "https://discord.gg/@everyone", "https://discord.gg/abc/def"])
+    assert.equal(sitePostConfig({ ...options, DISCORD_SITE_INVITE_URL: url }), null);
+  const invite = "https://discord.com/invite/Example-Invite";
+  assert.equal(sitePostConfig({ ...options, DISCORD_SITE_INVITE_URL: invite })?.invite, invite);
+});
+
+test("project artwork is limited to uploaded raster files and fallback art varies by giveaway", () => {
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const banner = projectCover({ bannerUrl: png, logoUrl: null });
+  assert.match(banner!.filename, /^[a-f0-9]{64}\.png$/);
+  assert.equal(banner!.mime, "image/png");
+  for (const bad of [null, "https://example.org/track", "data:image/svg+xml;base64,PHN2Zy8+",
+    png.replace("png", "jpeg"), png.slice(0, -8), "data:image/png;base64," + "a".repeat(1500000)]) {
+    assert.equal(projectCover({ bannerUrl: bad, logoUrl: null }), null);
+    assert.deepEqual(projectCover({ bannerUrl: bad, logoUrl: png }), banner);
+  }
+  const files = Array.from({ length: 32 }, (_, i) => defaultCover(String(i)));
+  assert.equal(new Set(files).size, 2);
+  assert.equal(files[0], defaultCover("0"));
 });

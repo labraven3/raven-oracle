@@ -1,3 +1,5 @@
+import { prisma } from "../lib/prisma.js";
+import { projectCover } from "../services/discord-site-cover.js";
 import { Router } from "express";
 import { z } from "zod";
 import { env } from "../config/env.js";
@@ -12,8 +14,25 @@ router.use((_req, res, next) => {
   if (!sitePostConfig()) { res.status(404).json({ success: false, message: "Posting unavailable." }); return; }
   next();
 });
-router.use(requireAuth, requireActiveAccount);
 const uuid = z.uuid().transform(s => s.toLowerCase());
+// Discord's media proxy has no Raven session. Only already-public artwork from
+// an approved, explicitly enabled project is readable by exact content hash.
+router.get("/covers/:projectId/:filename", async (req, res) => {
+  const config = sitePostConfig();
+  const id = uuid.safeParse(req.params.projectId);
+  const name = req.params.filename;
+  if (!id.success || !config?.projects.includes(id.data) || !/^[a-f0-9]{64}\.(jpg|png|webp)$/.test(name)) {
+    res.sendStatus(404); return;
+  }
+  const project = await prisma.project.findFirst({ where: { id: id.data, status: "APPROVED", deletedAt: null },
+    select: { bannerUrl: true, logoUrl: true } });
+  const cover = project && projectCover(project);
+  if (!cover || cover.filename !== name) { res.sendStatus(404); return; }
+  res.set({ "Cache-Control": "public, max-age=300", "Content-Type": cover.mime,
+    "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "cross-origin",
+    "Content-Security-Policy": "default-src 'none'; sandbox" }).send(cover.bytes);
+});
+router.use(requireAuth, requireActiveAccount);
 const confirm = z.strictObject({ digest: z.string().regex(/^[0-9a-f]{64}$/) });
 router.all(["/:projectId", "/:projectId/:kind/:sourceId"], async (req, res) => {
   try {

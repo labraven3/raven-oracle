@@ -38,6 +38,7 @@ const envSchema = z.object({
   DISCORD_SITE_CHANNEL_ID: z.string().optional(),
   DISCORD_SITE_ROLE_ID: z.string().optional(),
   DISCORD_SITE_PROJECT_IDS: z.string().optional(),
+  DISCORD_SITE_INVITE_URL: z.string().default("https://discord.gg/7NTg7NbB8"),
   DISCORD_BOT_TOKEN: z.string().min(1).optional(),
   GOOGLE_OAUTH_CLIENT_ID: z.string().min(1).optional(), GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1).optional(), GOOGLE_OAUTH_REDIRECT_URI: z.string().url().optional(),
   GOOGLE_SHEETS_SPREADSHEET_ID: z.string().trim().min(1).optional(), GOOGLE_SHEETS_WORKSHEET_NAME: z.string().trim().min(1).max(80).default("Winners"),
